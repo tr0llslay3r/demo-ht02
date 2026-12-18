@@ -193,9 +193,32 @@ vec3 fx_crack(vec2 p, float t, float r){
     return fx_scroll(c, p, t);
 }
 
+// a 2-digit number v at integer pixel `at`, scale s (digits are text line 6)
+int num(vec2 p, vec2 at, int s, int v){
+    return txt(p, at, s, O6 + v / 10 % 10, 1) | txt(p + vec2(8 * s, 0), at + vec2(16 * s, 0), s, O6 + v % 10, 1);
+}
+
+// placeholder for the sections that are not built yet, for checking the timing
+// against the music: a copper gradient in the section's own colour, a flash on
+// every kick, and SECTION / PATTERN / ROW numbers (S, the song.txt pattern playing, its row)
+vec3 fx_info(vec2 p, float T, float r){
+    int S = int(T / 15.36), P = ORD[min(int(r) / 64, NORD - 1)], R = int(r) % 64;
+    vec3 h = .5 + .5 * cos(float(S) * .9 + vec3(0, 2.1, 4.2));
+    vec3 c = h * (.12 + .5 * p.y / 179.) + .3 * max(0., 1. - hit(0, r) / 2.);
+    if (abs(p.y - mod(floor(r * 4.), 180.)) < 2.) c = mix(c, vec3(1), .5);     // a raster line, 4 px per row
+    int on = txt(p, vec2(32, 46), 3, L3) | num(p, vec2(32. + 8. * 24., 46.), 3, S)
+           | txt(p, vec2(16, 104), 2, L4) | num(p, vec2(16. + 8. * 16., 104.), 2, P)
+           | txt(p, vec2(192, 104), 2, L5) | num(p, vec2(192. + 4. * 16., 104.), 2, R);
+    int sh = txt(p - 1., vec2(32, 46), 3, L3) | num(p - 1., vec2(32. + 8. * 24., 46.), 3, S)
+           | txt(p - 1., vec2(16, 104), 2, L4) | num(p - 1., vec2(16. + 8. * 16., 104.), 2, P)
+           | txt(p - 1., vec2(192, 104), 2, L5) | num(p - 1., vec2(192. + 4. * 16., 104.), 2, R);
+    return on != 0 ? vec3(1) : sh != 0 ? vec3(0) : c;
+}
+
 void main(){
     vec2 p = vec2(floor(gl_FragCoord.x), 179. - floor(gl_FragCoord.y));
-    float T = U.x;
-    vec3 c = fx_crack(p, T, T * 50. / 6.);
+    float T = U.x, r = T * 50. / 6.;                    // r: the player's row position
+    int S = int(T / 15.36);                             // timeline section, 2 patterns each
+    vec3 c = S == 2 ? fx_crack(p, T - 30.72, r) : fx_info(p, T, r);
     gl_FragColor = vec4(q444(c, 0.), 1.);              // alpha = glow mask
 }

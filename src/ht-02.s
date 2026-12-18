@@ -40,7 +40,9 @@
         .set W_KICK,  1024              # 8192 samples
         .set W_SNR,   9216              # 8192
         .set W_HAT,   17408             # 2048
-        .set NWAVE,   19456
+        .set W_NOISE, 19456             # 32768, looped: static with crackle
+        .set W_CRASH, 52224             # 32768
+        .set NWAVE,   84992
         .set NPITCH,  1536              # pitch table: 96 notes (C-0..B-7) * 16
 
 # --- instrument record (insts), ISIZE bytes
@@ -167,6 +169,7 @@ SIGNMASK: .long 0x80000000, 0x80000000, 0x80000000, 0x80000000
 
 F1:       .float 1.0
 F4:       .float 4.0
+FHALF:    .float 0.5
 F0225:    .float 0.225
 FINV31:   .float 4.656612873e-10
 F3:       .float 3.0
@@ -193,6 +196,9 @@ FSNT:     .float 0.5
 FSNN:     .float 0.8
 FSNC:     .float 0.45
 FHDEC:    .float 0.9975                 # hat
+FPOP:     .float 0.996                  # static: |noise| above this pops at full level
+FSTAT:    .float 0.3                    #         the rest is quiet hiss
+FCRDEC:   .float 0.99988                # crash
 
 # channel pan (L, R): Paula's hard L R R L, then the two centred drum channels
 pans:     .float 1, 0,  0, 1,  0, 1,  1, 0,  0.7, 0.7,  0.7, 0.7
@@ -204,14 +210,17 @@ pans:     .float 1, 0,  0, 1,  0, 1,  1, 0,  0.7, 0.7,  0.7, 0.7
         .float  \mul, \gain, \dec, \cut, \cenv, \cdec, \pwm, \pw, \pwd, \pwr
         .endm
 #                start   len  loop mul       gain  dec    cut   cenv  cdec  pwm pw   pwd  pwr
-insts:  INST    W_SAW,  256,  1, 1.518734, 0.16, 0.96,  1,    0,    1,    1,  128, 100, 0.02  # 01 pulse, PWM
+insts:  INST    W_SAW,  256,  1, 1.518734, 0.19, 0.96,  1,    0,    1,    1,  128, 100, 0.02  # 01 pulse, PWM
         INST    W_SAW,  256,  1, 1.518734, 0.22, 0.9,   0.25, 0,    1                       # 02 saw
         INST    W_TRI,  256,  1, 1.518734, 0.35, 0.985, 1,    0,    1                       # 03 triangle
-        INST    W_SQR,  256,  1, 1.518734, 0.13, 0.998, 0.5,  0,    1                       # 04 square lead
+        INST    W_SQR,  256,  1, 1.518734, 0.16, 0.998, 0.5,  0,    1                       # 04 square lead
         INST    W_KICK, 8192, 0, 1,        0.9,  1,     1,    0,    1                       # 05 kick
         INST    W_SNR,  8192, 0, 1,        0.5,  1,     1,    0,    1                       # 06 snare
         INST    W_HAT,  2048, 0, 1,        0.22, 1,     1,    0,    1                       # 07 closed hat
-        INST    W_SAW,  256,  1, 1.518734, 0.5,  0.93,  0.04, 0.35, 0.75                    # 08 bass, filter env
+        INST    W_SAW,  256,  1, 1.518734, 0.36, 0.93,  0.04, 0.35, 0.75                    # 08 bass, filter env
+        INST    W_NOISE,32768,1, 1,        0.3,  1,     0.45, 0,    1                       # 09 static (loop)
+        INST    W_SAW,  256,  1, 1.518734, 0.17, 0.993, 0.22, 0.2,  0.9,  1,  128, 70,  0.01  # 0A soft pulse
+        INST    W_CRASH,32768,0, 1,        0.3,  1,     1,    0,    1                       # 0B crash
 
 title:    .asciz "SIGNAL :: ht-02"
 # ask for the discrete NVIDIA GPU on hybrid laptops (same as prime-run),
@@ -401,6 +410,36 @@ mkwaves:
         inc     ecx
         cmp     ecx, 2048
         jb      5b
+
+        # static: quiet hiss with sparse full-level pops (crackle), looped
+        xor     ecx, ecx
+7:      NOISE
+        movaps  xmm1, xmm0
+        andps   xmm1, [rip+ABSMASK]
+        comiss  xmm1, [rip+FPOP]
+        ja      8f
+        mulss   xmm0, [rip+FSTAT]
+8:      movss   [rdi+rcx*4+W_NOISE*4], xmm0
+        inc     ecx
+        cmp     ecx, 32768
+        jb      7b
+
+        # crash: differentiated noise with a long decay
+        xorps   xmm6, xmm6
+        movss   xmm4, [rip+F1]
+        xor     ecx, ecx
+9:      NOISE
+        movaps  xmm1, xmm0
+        subss   xmm0, xmm6
+        mulss   xmm0, [rip+FHALF]
+        addss   xmm0, xmm1                      # half highpassed: brighter than white, not as thin as the hat
+        movss   xmm6, xmm1
+        mulss   xmm0, xmm4
+        movss   [rdi+rcx*4+W_CRASH*4], xmm0
+        mulss   xmm4, [rip+FCRDEC]
+        inc     ecx
+        cmp     ecx, 32768
+        jb      9b
 
         # pitch table: step factor per 1/16 semitone, 1.0 at C-4 (pitch 768)
         lea     rdi, [rip+ftab]

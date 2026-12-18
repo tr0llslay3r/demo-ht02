@@ -81,6 +81,10 @@ LINES = [
     "SOMEBODY OUT THERE BUILT ANOTHER TOWER, AND IT IS CALLING US.  "
     "FUEL UP THE CROWN, WE ARE GOING THERE!    "
     "HOLD ON TO YOUR JOYSTICKS...    * * *    ",
+    "SECTION",                                      # 3 \
+    "PATTERN",                                      # 4  | the timing screen (fx_info)
+    "ROW",                                          # 5 /
+    "0123456789",                                   # 6 digits: digit d is line (O6 + d, 1)
 ]
 
 

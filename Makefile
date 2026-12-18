@@ -24,7 +24,7 @@ build/ht-02.o: src/ht-02.s build/song.s build/shader.glsl build/post.glsl
 	$(AS) --64 -o $@ src/ht-02.s
 
 ht-02: build/ht-02.o
-	$(CC) -no-pie -o $@ build/ht-02.o $(LIBS) -s -Wl,--build-id=none -Wl,-z,norelro -Wl,--hash-style=gnu
+	$(CC) -no-pie -o $@ build/ht-02.o $(LIBS) -s -Wl,--build-id=none -Wl,-z,norelro -Wl,--hash-style=gnu -Wl,-z,noseparate-code
 	@ls -l $@
 
 # self-extracting xz dropper (the classic linux intro packing trick)

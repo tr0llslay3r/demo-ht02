@@ -117,6 +117,10 @@ pattern, `S = P / 2` the section. Beats: `T * 125 / 60`. Rows: `T * 50 / 6`.
 | 138.2–153.6 | 18–19 | 9       | **Greetings**: wobbling (sine-distorted) bitmap greetings over copper, the twister tower in the background sending beams | tune A reprise                              |
 | 153.6–169.0 | 20–21 | 10      | **The signal goes out**: the beam leaves the tower towards a third star; **end scroller** (credits, "TO BE CONTINUED IN HT-03"), fade to a blinking cursor | outro: the signal theme again, alone        |
 
+The soundtrack (step 4) follows this table exactly; the tune A material returns in the
+drop (section 8) and the reprise (9), and pattern 1 of the signal theme opens the outro.
+Kick and snare rows are known to the shader through `build/sync.glsl` (`hit()`).
+
 Each scene should have at least one beat-synced detail (logo bounce on the kick,
 copper flash on the snare, scroller speed on the arpeggio), driven by the same
 time formulas the player uses, as HT-01 did with its kick envelope.
@@ -189,9 +193,13 @@ HT-01's march they run per pixel over every item.
 3. ✅ **Font + sine scroller + chrome logo + starfield + copper bars**: the cracktro
    screen (section 2) first, since it defines the look of everything else. *(Done; for now
    it runs for the whole song.)*
-4. **Compose the tune**: signal theme, tune A, tune B, breakdown, drop, outro.
-   Fix the pattern order, then the timeline is fixed.
+4. ✅ **Compose the tune**: signal theme, tune A, tune B, breakdown, drop, outro.
+   Fix the pattern order, then the timeline is fixed. *(Done: 21 patterns, order
+   `0..19 1 20`, 168.96 s; the timeline in section 4 stands as drafted.)*
 5. **The effects scene by scene**, in story order, checking each with `tools/sheet.sh`.
+   Note for the cracktro screen: its scroller text (genfont line 2) needs about 97 s to pass,
+   but section 2 lasts 15.36 s, so only its first ~80 characters are seen there. Shorten
+   it, or let the scroller continue in a later section (e.g. the greetings).
 6. **Transitions** between scenes (in cracktro style: wipes, raster splits, flash,
    the "loading" stripes), and the cold open bridging from HT-01's moon.
 7. **Beat sync** pass over all scenes.
@@ -206,4 +214,4 @@ HT-01's march they run per pixel over every item.
 * ~~Strict 4 channels, or 4 + extra drum channels?~~ Decided in step 2: 4 Paula channels (L R R L) + 2 centred drum channels.
 * Strict 320x180 everywhere, or allow the cold open to start at full HT-01 resolution
   and degrade (recommended: degrade, it makes the story beat visible)?
-* Length: 169 s as drafted, or trim to ~154 s (10 sections)?
+* ~~Length: 169 s as drafted, or trim to ~154 s (10 sections)?~~ Decided in step 4: 168.96 s, 11 sections.
