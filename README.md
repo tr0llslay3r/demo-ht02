@@ -10,14 +10,16 @@
                       S  I  G  N  A  L
 ```
 
-[![Contact sheet: the cracktro screen, the glenz gem with the coordinates, the liftoff, the dot tunnel, the voxel landscape, the twister with Kefrens bars, the drop and the greetings](preview.png)](preview.png)
+**▶ [Watch the video on YouTube](https://youtu.be/HuyL2CsL2Hs)** (1080p60, rendered by the intro itself with `./ht-02 -v`)
+
+[![Contact sheet: the cracktro screen, the glenz gem with the coordinates, the liftoff, the dot tunnel, the voxel landscape, the twister with Kefrens bars, the drop and the greetings. Click to watch on YouTube](preview.png)](https://youtu.be/HuyL2CsL2Hs)
 
 The second intro of the HT series, a 169-second homage to the Amiga cracktros of
 the early 90s: chrome logo, copper bars, sine scroller, starfields, glenz vectors,
 a twister, Kefrens bars, plasma and a tracker tune with arpeggio chords. Everything
 is rendered at 320x180 in 12-bit colour and shown through a CRT pass.
 
-It picks up where [HT-01 "HIGHTOWER"](../demo) ended: the tower's crown sits on the
+It picks up where [HT-01 "HIGHTOWER"](https://github.com/tr0llslay3r/demo-ht01) ([video](https://youtu.be/sS3746y8fts)) ended: the tower's crown sits on the
 moon. Its antenna catches a signal from far away, in a format from another era: the
 picture breaks down and the transmission turns out to be a cracktro. It carries
 coordinates. The crown lifts off again, jumps through hyperspace and arrives at dusk
