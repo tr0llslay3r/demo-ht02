@@ -1,7 +1,9 @@
 // ht-02 :: scene pass, rendered at a fixed 320x180
 // U = (time, 320, 180, 0). Every effect works on integer pixel coordinates
 // p in 320x180 with y = 0 at the TOP (like a real raster), and returns a colour
-// that main() quantizes to 12 bit (RGB444, Amiga OCS).
+// that main() quantizes to 12 bit (RGB444, Amiga OCS). No smoothing anywhere:
+// every shape is a hard threshold evaluated at the pixel centre.
+// Before this file: build/text.glsl (F, X, Ln) and build/sync.glsl (ORD, KM, SM).
 uniform vec4 U;
 
 // --- shared helpers ---------------------------------------------------------
@@ -24,27 +26,176 @@ vec3 ramp(vec3 a, vec3 b, vec3 c, vec3 d, float f){
     return f < 1. ? mix(a, b, f) : f < 2. ? mix(b, c, f - 1.) : mix(c, d, f - 2.);
 }
 
-// --- effects ----------------------------------------------------------------
+// integer hash, sine-free (sin hashes show patterns on dense grids)
+uint hu(uint x){
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    return x ^ (x >> 16);
+}
 
-// copper gradient sky + sine-moving copper bars. Colour depends on the row only
-vec3 fx_copper(vec2 p, float t){
-    float y = p.y;
-    vec3 c = ramp(vec3(0., 0., .13), vec3(.27, .07, .4), vec3(.87, .33, .2), vec3(1., .87, .4), y / 179.);
-    for (int i = 0; i < 4; i++){
-        float fi = float(i);
-        float cy = 90. + 62. * sin(t * 1.7 + fi * .9);
-        float d = abs(y - floor(cy)) / 7.;              // 15-row bars
-        if (d < 1.){
-            vec3 h = fi == 0. ? vec3(1., .2, .2) : fi == 1. ? vec3(.2, 1., .3) : fi == 2. ? vec3(.3, .5, 1.) : vec3(1., .9, .2);
-            c = mix(h, vec3(1), max(0., 1. - d * 4.)) * (1. - d * d);
+// one pixel of text line (o, n) drawn with its top-left at integer pixel `at`
+// and integer scale s: 1 if set. Use as txt(p, at, s, L2)
+int txt(vec2 p, vec2 at, int s, int o, int n){
+    ivec2 q = ivec2(floor((p - at) / float(s)));
+    if (q.x < 0 || q.y < 0 || q.y > 7 || q.x >= n * 8) return 0;
+    int g = X[o + q.x / 8];
+    return int((F[g * 2 + q.y / 4] >> uint(q.y % 4 * 8 + q.x % 8)) & 1u);
+}
+
+// --- music sync: the player's grid (125 BPM, speed 6: a row is 0.12 s) ------
+
+// rows since the last kick (s = 0) or snare (s = 1) at row position r; 99 if none
+// in the last 32 rows. Reads the order list and row masks from build/sync.glsl
+float hit(int s, float r){
+    int R = int(r);
+    for (int k = 0; k < 32; k++){
+        int g = R - k;
+        if (g < 0) break;
+        int i = ORD[min(g / 64, NORD - 1)] * 2 + (g & 63) / 32;
+        uint m = s == 0 ? KM[i] : SM[i];
+        if (((m >> uint(g & 31)) & 1u) != 0u) return r - float(g);
+    }
+    return 99.;
+}
+
+// --- effects ------------------------------------------------------------------
+
+// 3 parallax star layers scrolling left at 1, 2 and 4 px per 50 Hz frame
+vec3 fx_stars(vec2 p, float t){
+    float f = floor(t * 50.);
+    vec3 c = vec3(0);
+    for (int l = 0; l < 3; l++){
+        uint x = uint(p.x + f * float(1 << l));
+        uint h = hu(x ^ hu(uint(p.y) * 3u + uint(l)));
+        if (h % 1024u < uint(10 - l * 3)) c = l == 0 ? vec3(.27, .33, .53) : l == 1 ? vec3(.6, .67, .8) : vec3(1);
+    }
+    return c;
+}
+
+// copper bars: 5 bars spaced evenly around a rotating, tilted cylinder; each row
+// shows the nearest bar (depth test), back bars darker. Colour from the row only;
+// w = flash (snare)
+vec3 fx_bars(vec3 c, float y, float t, float w){
+    float zb = -2.;
+    for (int i = 0; i < 5; i++){
+        float a = t * 1.3 + float(i) * 1.2566;
+        float z = cos(a);
+        float d = abs(y - floor(54. + 40. * sin(a) + 6. * z)) / 6.5;   // 13-row bars
+        if (d <= 1. && z > zb){
+            zb = z;
+            vec3 h = i == 0 ? vec3(1, .15, .1) : i == 1 ? vec3(1, .6, 0) : i == 2 ? vec3(.2, .9, .2) : i == 3 ? vec3(.1, .5, 1) : vec3(.7, .2, 1);
+            c = (h * (1. - d * d) + max(0., .6 - d * 2.) + w) * (.6 + .4 * z);
         }
     }
     return c;
 }
 
+// the chrome logo "HIGHTOWER": letters from boxes and one segment, y down
+const float LA = 12.5, LB = 15., LS = 3.5;   // letter half width, half height, half stroke
+const int LI[9] = int[9](0, 1, 2, 0, 3, 4, 5, 6, 7);
+
+float bx(vec2 q, vec2 h){
+    vec2 d = abs(q) - h;
+    return length(max(d, 0.)) + min(max(d.x, d.y), 0.);
+}
+
+// letter i (0 H, 1 I, 2 G, 3 T, 4 O, 5 W, 6 E, 7 R), q relative to its centre
+float ltr(int i, vec2 q){
+    vec2 st = vec2(LS, LB);
+    if (i == 1) return bx(q, st);
+    float l = bx(q + vec2(LA - LS, 0), st);                          // left stem
+    float r = bx(q - vec2(LA - LS, 0), st);                          // right stem
+    float top = bx(q + vec2(0, LB - LS), vec2(LA, LS));
+    float bot = bx(q - vec2(0, LB - LS), vec2(LA, LS));
+    float mid = bx(q, vec2(LA, LS));
+    float ring = abs(bx(q, vec2(LA - LS - 4., LB - LS - 4.)) - 4.) - LS;   // rounded box ring
+    if (i == 0) return min(min(l, r), mid);
+    if (i == 2) return min(max(ring, -bx(q - vec2(LA - LS, -4.5), vec2(LS + 1., 3.5))),
+                           bx(q - vec2(LA * .5, 0), vec2(LA * .5, LS)));
+    if (i == 3) return min(top, bx(q, st));
+    if (i == 4) return ring;
+    if (i == 5) return min(min(l, r), min(bot, bx(q - vec2(0, LB * .25), vec2(LS, LB * .75))));
+    if (i == 6) return min(min(l, top), min(bot, bx(q + vec2(2, 0), vec2(LA - 2., LS))));
+    // R: stem, bowl, diagonal leg
+    vec2 a = vec2(0, LS), b = vec2(LA - LS, LB - LS), pa = q - a, ba = b - a;
+    float leg = max(length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0., 1.)) - LS, q.y - LB);
+    return min(min(min(l, top), min(mid, bx(q - vec2(LA - LS, -LB * .5), vec2(LS, LB * .5)))), leg);
+}
+
+// the whole logo, q relative to its centre; slightly italic
+float logo(vec2 q){
+    q.x += q.y * .22;
+    float d = 1e3, x = -125.;             // 8 * 25 + 7 + 8 gaps * 5 = 247 wide
+    for (int k = 0; k < 9; k++){
+        float w = LI[k] == 1 ? 2. * LS : 2. * LA;
+        d = min(d, ltr(LI[k], q - vec2(x + w * .5, 0)));
+        x += w + 5.;
+    }
+    return d;
+}
+
+// chrome ramp, v = 0 top .. 1 bottom of the letters: deep blue sky getting
+// lighter, a white horizon line, then dark brown ground getting orange
+vec3 chrome(float v){
+    return v < .47 ? mix(vec3(.07, .13, .47), vec3(.6, .87, 1), v / .47)
+         : v < .54 ? vec3(1)
+         : mix(vec3(.27, .13, .07), vec3(1, .73, .27), (v - .54) / .46);
+}
+
+// draws the logo over c, centre row y
+vec3 fx_logo(vec3 c, vec2 p, float y){
+    vec2 q = p + .5 - vec2(160, y);
+    float d = logo(q);
+    if (d < 0.){
+        c = chrome((q.y + LB) / (2. * LB));
+        if (logo(q - 1.) > 0.) c = mix(c, vec3(1), .7);                    // highlight edge, top-left
+        else if (logo(q + 1.) > 0.) c *= .55;                              // shade edge, bottom-right
+    }
+    else if (d < 1.6) c = vec3(.07, .03, .13);                             // dark outline
+    else if (logo(q - 3.) < 0.) c *= .3;                                   // drop shadow
+    return c;
+}
+
+// sine scroller: text line 2 at 2x, 2 px per frame, wave per column, copper
+// gradient through the letters, highlight on the glyphs' top row, mirrored
+// below the floor line M in a darker blue
+vec3 fx_scroll(vec3 c, vec2 p, float t){
+    const float M = 151.;
+    float sx = mod(floor(t * 50.) * 2., float(N2 * 16 + 320));
+    bool mir = p.y >= M;
+    vec2 s = mir ? vec2(p.x + floor(1.5 * sin(p.y * .9 + t * 5.)), 2. * M - 1. - p.y) : p;
+    float top = 120. + floor(9. * sin(s.x * .035 + t * 2.6));
+    int on = txt(s, vec2(320. - sx, top), 2, L2);
+    if (on == 0){
+        // drop shadow: the text one pixel up-left, with that column's wave
+        float tp = 120. + floor(9. * sin((s.x - 1.) * .035 + t * 2.6));
+        if (txt(s - 1., vec2(320. - sx, tp), 2, L2) != 0) c = vec3(0, 0, .13) * (mir ? .5 : 1.);
+        return c;
+    }
+    vec3 k = ramp(vec3(1, 1, .4), vec3(1, .55, .1), vec3(.9, .15, .35), vec3(.4, .2, .9), (s.y - 108.) / 36.);
+    if (s.y - top < 2.) k = mix(k, vec3(1), .6);                            // highlight row
+    return mir ? k * vec3(.25, .35, .6) : k;
+}
+
+// the cracktro screen (timeline section 2). t = time since the screen started,
+// r = the player's row position (for the kick and snare sync)
+vec3 fx_crack(vec2 p, float t, float r){
+    vec3 c = fx_stars(p, t);
+    const float M = 151.;
+    if (p.y >= M) c = c * .5 + vec3(0, 0, .07 + .2 * (p.y - M) / 29.);     // water below the floor
+    if (p.y == M) c = vec3(.4, .6, 1);                                     // floor line
+    c = fx_bars(c, p.y, t, .35 * max(0., 1. - hit(1, r) / 3.));           // snare flash
+    // logo: drops in with damped bounces, then hops on every kick
+    float k = hit(0, r);
+    float hop = k < 4. ? 4. * k / 4. * (1. - k / 4.) * 5. * min(1., t / 2.) : 0.;
+    float y = 34. - floor(80. * exp(-2.4 * t) * abs(cos(3.2 * t))) - floor(hop);
+    c = fx_logo(c, p, y);
+    return fx_scroll(c, p, t);
+}
+
 void main(){
     vec2 p = vec2(floor(gl_FragCoord.x), 179. - floor(gl_FragCoord.y));
     float T = U.x;
-    vec3 c = fx_copper(p, T);
+    vec3 c = fx_crack(p, T, T * 50. / 6.);
     gl_FragColor = vec4(q444(c, 0.), 1.);              // alpha = glow mask
 }

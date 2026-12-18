@@ -9,16 +9,16 @@ build/text.glsl: tools/genfont.py
 	@mkdir -p build
 	python3 tools/genfont.py $@
 
-build/shader.glsl: src/header.glsl build/text.glsl src/scene.frag tools/minify.py
-	python3 tools/minify.py $@ src/header.glsl build/text.glsl src/scene.frag
+build/shader.glsl: src/header.glsl build/text.glsl build/sync.glsl src/scene.frag tools/minify.py
+	python3 tools/minify.py $@ src/header.glsl build/text.glsl build/sync.glsl src/scene.frag
 
 build/post.glsl: src/header.glsl src/post.frag tools/minify.py
 	@mkdir -p build
 	python3 tools/minify.py $@ src/header.glsl src/post.frag
 
-build/song.s: src/song.txt tools/song.py
+build/song.s build/sync.glsl &: src/song.txt tools/song.py
 	@mkdir -p build
-	python3 tools/song.py src/song.txt $@
+	python3 tools/song.py src/song.txt build/song.s build/sync.glsl
 
 build/ht-02.o: src/ht-02.s build/song.s build/shader.glsl build/post.glsl
 	$(AS) --64 -o $@ src/ht-02.s

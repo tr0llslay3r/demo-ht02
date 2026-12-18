@@ -186,8 +186,9 @@ HT-01's march they run per pixel over every item.
    a copper gradient at 320x180 through the new CRT post pass. `make`, `make shot` work.
 2. **Tracker player** in the assembly with one test pattern; `make wav` and listen.
    Get the tick timing right (882 samples per tick) before writing music.
-3. **Font + sine scroller + chrome logo + starfield + copper bars**: the cracktro
-   screen (section 2) first, since it defines the look of everything else.
+3. ✅ **Font + sine scroller + chrome logo + starfield + copper bars**: the cracktro
+   screen (section 2) first, since it defines the look of everything else. *(Done; for now
+   it runs for the whole song.)*
 4. **Compose the tune**: signal theme, tune A, tune B, breakdown, drop, outro.
    Fix the pattern order, then the timeline is fixed.
 5. **The effects scene by scene**, in story order, checking each with `tools/sheet.sh`.
