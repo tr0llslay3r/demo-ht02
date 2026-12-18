@@ -512,14 +512,15 @@ vec4 twister(vec2 p, float y0, float y1, float w, float a){
     return vec4(0);
 }
 
-// Kefrens bars: one bar drawn into a line buffer on every row from y0 down and
-// never cleared, so a pixel shows the last bar that covered its column (looking
-// back up to 48 rows). The bar circles the tower: x = 160 + A sin(phase), depth
-// cos(phase) in .a (-9 = no bar). bw = half width, f = flash
-vec4 kefrens(vec2 p, float y0, float A, float bw, float t, float f){
+// Kefrens bars: one bar drawn into a line buffer on every row, upwards from the
+// horizon row y1 to row y0, and never cleared, so a pixel shows the last bar that
+// covered its column (looking back down up to 48 rows): a wall standing on the
+// horizon. x = 160 + A sin(phase), phase = rows above y1 * fq; cos(phase) in .a
+// (-9 = no bar). bw = half width, f = flash
+vec4 kefrens(vec2 p, float y0, float y1, float A, float bw, float fq, float t, float f){
     for (int k = 0; k < 48; k++){
-        float y = p.y - float(k), ph = y * .16 + t * 3., u = (p.x + .5 - 160. - A * sin(ph)) / bw;
-        if (y < y0) break;
+        float y = p.y + float(k), ph = (y1 - y) * fq + t * 3., u = (p.x + .5 - 160. - A * sin(ph)) / bw;
+        if (p.y < y0 || y > y1) break;
         if (abs(u) < 1.)
             return vec4((.55 + .45 * cos(6.2832 * (y * .012 + t * .3 + vec3(0, .33, .67)))) * (1. - u * u * .7) + max(0., .45 - abs(u)) + f, cos(ph));
     }
@@ -527,7 +528,9 @@ vec4 kefrens(vec2 p, float y0, float A, float bw, float t, float f){
 }
 
 // section 7, the other tower: flying towards the twister on the horizon (it grows
-// from 6 px to 80 px tall) in front of a wall of Kefrens bars, flashing on the
+// from 6 px to 80 px tall) in front of a wall of Kefrens bars rising from the
+// horizon once the tower is a quarter of its final size (58 px tall at the
+// end, below the tower top), flashing on the
 // kick, the twist jerking with it. On the snare roll at the end (r 992) the crown
 // comes down and touches the top on row 1024, the first kick of the drop
 vec3 fx_tower(vec2 p, float t, float r){
@@ -538,7 +541,8 @@ vec3 fx_tower(vec2 p, float t, float r){
         float d = 30. / (p.y - hz + .5) + t * 4. * s;                // ground rows rushing past
         c = vec3(.15, .05, .17) + vec3(.25, .1, .2) * (p.y - hz) / 30. + (fract(d) < .2 ? vec3(.1, .05, .1) : vec3(0));
     }
-    vec4 kb = kefrens(p, y0 - 6. * s, 10. + 70. * s, 1.5 + 4. * s, t, k * .4);
+    float g = clamp((s - .25) / .3, 0., 1.);                              // the wall grows out of the horizon
+    vec4 kb = kefrens(p, hz - 58. * s * g, hz - 1., 10. + 70. * s, 1.5 + 4. * s, .16, t, k * .4);
     float a = t * 1.2 + k * .3;
     vec4 tw = twister(p, y0, hz + 3., 11. * s, a);
     c = tw.a > 0. ? tw.rgb : kb.a > -9. ? kb.rgb : c;                        // the bars stay behind the tower
