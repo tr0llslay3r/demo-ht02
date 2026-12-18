@@ -370,13 +370,20 @@ vec3 fx_glenz(vec2 p, float t, float r){
 // section 4, liftoff: the vector crown on a dotted moon, the engine coughing on
 // the snares; it lifts off when the snare roll goes to 8ths (pattern 8, row 32,
 // r = 544) and accelerates, the moon falls away and curves, vector bobs trail
-// as exhaust (white -> yellow -> red -> smoke, the newest on top)
+// as exhaust (white -> yellow -> red -> smoke, the newest on top). In the last
+// bar the crown shoots out of the top of the frame and the stars fall as streaks
+// (the cut to the hyperspace tunnel)
 float alt(float r){ float l = max(0., (r - 544.) * .12); return 1.2 * l * l; }   // altitude, px
 
 vec3 fx_lift(vec2 p, float t, float r){
     float A = alt(r), v = A - alt(r - 1.), cam = max(0., A - 60.);   // v: climb per row
-    float y = 128. - min(A, 60.) - max(0., A - 130.) * 1.5;           // the crown's foot on screen
+    float e = max(0., t - 13.44) / 1.92;                              // the last bar: the jump
+    float y = 128. - min(A, 60.) - max(0., A - 130.) * 1.5 - e * e * 170.;   // the crown's foot on screen
     vec3 c = fx_stars(p, 0.);
+    // the camera is pulled up after the crown: the stars fall as streaks, longer and longer
+    uint h = hu(uint(p.x) * 3u + 7u);
+    float L = 4. + e * 90., ys = fract(float(h & 1023u) / 1024. + t * 1.3) * (180. + L) - L;
+    if (e > 0. && (h >> 12 & 3u) == 0u && p.y > ys && p.y < ys + L) c = vec3(.6, .75, 1) * (.5 + .5 * (p.y - ys) / L);
     // the moon: a perspective grid of dots under a horizon that sinks and curves
     float hz = 100. + cam * .9, yy = floor(p.y - hz - (p.x - 160.) * (p.x - 160.) * (.0006 + cam * .00004));
     if (yy == 0.) c = vec3(.25, .27, .35);
@@ -409,26 +416,29 @@ vec3 fx_lift(vec2 p, float t, float r){
 
 // section 5, hyperspace: a dot tunnel (24 rings of 16 dots, nearest ring first)
 // bending along a sine path, colours cycling through a 16-entry palette, dots
-// swelling on the kick. In the last bar (the drums stop, t > 13.44) the flight
-// speeds up, the dots stretch into streaks and a radial star-streak field takes over
+// swelling on the kick. It opens with a short white flash and the star streaks
+// fading out while the tunnel comes towards the camera from ring 9 (entered at
+// 1.5 s). In the last bar (the drums stop, t > 13.44) the flight speeds up, the
+// dots stretch into streaks and the radial star-streak field takes over again
 vec2 pth(float z){ return vec2(2.5 * sin(z * .21 + 1.) + 1.5 * sin(z * .13), 2. * cos(z * .17)); }
 
 vec3 fx_hyper(vec2 p, float t, float r){
     float k = max(0., 1. - hit(0, r) / 3.), e = max(0., t - 13.44), Z = t * 6. + e * e * e * 3.;
     vec2 q = p + .5 - vec2(160, 90);
     vec3 c = vec3(0);
-    if (e > 0.){
+    float g = max(e, 1.5 * max(0., 1. - t / 1.5));
+    if (g > 0.){
         // star streaks: one per angular sector, flying outwards, longer as the speed grows
         float L = length(q), n = atan(q.y, q.x) * 40.74 + 256.;
         uint h = hu(uint(n));
         float u = fract(float(h & 1023u) / 1024. + t * .7), rs = 10. + u * u * 260.;
-        if (abs(fract(n) - .5) * L < 30. && L > rs && L < rs * (1. + e * .5)) c = vec3(.6, .75, 1) * (.4 + u);
+        if (abs(fract(n) - .5) * L < 30. && L > rs && L < rs * (1. + g * .5)) c = vec3(.6, .75, 1) * (.4 + u);
     }
     for (int j = 0; j < 24; j++){
         float J = floor(Z) + 1. + float(j), z = J - Z;
         vec2 o = (pth(J) - pth(Z)) * 120. / z, v = q - o;
         float R = 240. / z, s = max(.7, 9. / z) * (1. + k * .5), w = J * .3 + t, a = 6.2832 / 16.;
-        if (abs(length(v) - R) > s + R * e * .5) continue;
+        if (J < 9. || abs(length(v) - R) > s + R * e * .5) continue;     // J < 9: before the tunnel
         float n = floor((atan(v.y, v.x) - w) / a + .5);
         vec2 d = o + R * vec2(cos(n * a + w), sin(n * a + w)) - q, b = (d + q - o) * e * .4 + 1e-4;
         if (length(d + b * clamp(-dot(d, b) / dot(b, b), 0., 1.)) < s){
@@ -437,7 +447,7 @@ vec3 fx_hyper(vec2 p, float t, float r){
             break;
         }
     }
-    return c;
+    return mix(c, vec3(1), floor(max(0., 1. - t / .3) * 4.) / 4.);
 }
 
 // the dusk sky of the alien world (sections 6, 7, 9): copper bands per row from
@@ -480,7 +490,8 @@ vec3 fx_land(vec2 p, float t, float r){
     return mix(c, vec3(.85, .4, .35), min(fg, 1.));
 }
 
-// the twister tower (sections 7-10): a square column, rotated per row by angle a
+// the twister tower (sections 7-10). Its angle a counts the other way round
+// from crown()'s spin: a crown sitting on it turns with it at spin .785 - a: a square column, rotated per row by angle a
 // plus a twist along its height; of the 4 faces the visible ones are those whose
 // left edge is left of their right edge, shaded by their width (4 flat shades),
 // with floors and lit windows like HT-01's tower. Centre column 160, rows y0..y1,
@@ -515,12 +526,6 @@ vec4 kefrens(vec2 p, float y0, float A, float bw, float t, float f){
     return vec4(0, 0, 0, -9);
 }
 
-// fire palette, i = 0..1 (black, red, orange, yellow-white)
-vec3 fire(float i){ return ramp(vec3(.2, 0, .05), vec3(.85, .15, 0), vec3(1, .6, .1), vec3(1, 1, .75), i); }
-
-// flame noise at q (y down): two octaves stretched upright and scrolling upwards
-float flame(vec2 q, float t){ return .7 * vn(q * vec2(.07, .035) + vec2(0, t * 3.)) + .4 * vn(q * vec2(.16, .08) + vec2(9, t * 6.)); }
-
 // section 7, the other tower: flying towards the twister on the horizon (it grows
 // from 6 px to 80 px tall) in front of a wall of Kefrens bars, flashing on the
 // kick, the twist jerking with it. On the snare roll at the end (r 992) the crown
@@ -534,34 +539,31 @@ vec3 fx_tower(vec2 p, float t, float r){
         c = vec3(.15, .05, .17) + vec3(.25, .1, .2) * (p.y - hz) / 30. + (fract(d) < .2 ? vec3(.1, .05, .1) : vec3(0));
     }
     vec4 kb = kefrens(p, y0 - 6. * s, 10. + 70. * s, 1.5 + 4. * s, t, k * .4);
-    vec4 tw = twister(p, y0, hz + 3., 11. * s, t * 1.2 + k * .3);
+    float a = t * 1.2 + k * .3;
+    vec4 tw = twister(p, y0, hz + 3., 11. * s, a);
     c = tw.a > 0. ? tw.rgb : kb.a > -9. ? kb.rgb : c;                        // the bars stay behind the tower
     float d = max(0., 1024. - r);
-    vec4 w = crown(p + .5 - vec2(160, y0 - d * d * .12), 6., t * .7, 1.);
+    vec4 w = crown(p + .5 - vec2(160, y0 - d * d * .12), 6., .785 - a + d * d * .0015, 1.);   // its spin against the tower stops at touchdown
     if (w.a > 0. && d < 40.) c = w.rgb;
-    if (d < 40. && d > 0. && abs(p.x - 160.) < 3. && p.y > y0 - d * d * .12 && p.y < y0 - d * d * .12 + 4. + 3. * fract(t * 25.)) c = fire(.8);   // retro burn
+    if (d < 40. && d > 0. && abs(p.x - 160.) < 3. && p.y > y0 - d * d * .12 && p.y < y0 - d * d * .12 + 4. + 3. * fract(t * 25.)) c = vec3(1, .75, .3);   // retro burn
     return c;
 }
 
 // section 8, docking / the drop: a white flash as the crown docks, then a plasma
 // sky (sum of sines through a 16-entry palette that jumps every half bar and
-// flashes on every kick), a plume of fire rising out of the docking point behind
-// the crown. The twister spins faster
+// flashes on every kick) behind the united tower, which spins faster and jerks
+// on the kick, the crown turning with it
 vec3 fx_drop(vec2 p, float t, float r){
     const float hz = 150., y0 = 70.;
-    float k = max(0., 1. - hit(0, r) / 4.), b = min(t / 1.2, 1.);
+    float k = max(0., 1. - hit(0, r) / 4.);
     float v = sin(p.x * .031 + t * 1.3) + sin(p.y * .043 - t * 1.7) + sin((p.x + p.y) * .021 + t) + sin(length(p - vec2(160, 60)) * .06 - t * 2.);
     float l = floor(mod(v * 2.5 + t * 8. + floor(r / 32.) * 5., 16.)) / 16.;
     vec3 c = (.5 + .5 * cos(6.2832 * (l + vec3(0, .33, .67)))) * (.3 + .35 * k) + k * k * .3;
-    // the beacon fire: one plume rising out of the docking point, widening upwards,
-    // its edge frayed by the flame noise; taller over the first 1.2 s, wider on the kick
-    vec2 q = p + .5 - vec2(160, y0);
-    float h = -q.y, f = 1.1 - abs(q.x) / (9. + max(h, 0.) * .35 + 10. * k) - max(h, 0.) / (40. + 90. * b) - max(-h, 0.) / 6. + (flame(q, t) - .55) * .9;
-    if (p.y > hz) c = vec3(.08, .02, .1) + vec3(.25, .08, 0) * (1. - (p.y - hz) / 30.);   // dark ground, lit by the fire
-    if (f > .15) c = fire((f - .15) * 1.5);
-    vec4 tw = twister(p, y0, hz + 3., 11., t * 2.2 + k * .5);
+    if (p.y > hz) c = vec3(.08, .02, .1);
+    float a = 18.432 + t * 2.2 + k * .5;                // continues section 7's angle (15.36 * 1.2)
+    vec4 tw = twister(p, y0, hz + 3., 11., a);
     if (tw.a > 0.) c = tw.rgb + k * .15;
-    vec4 w = crown(p + .5 - vec2(160, y0), 6., t * 1.4, k);
+    vec4 w = crown(p + .5 - vec2(160, y0), 6., .785 - a, k);              // turns with the tower
     if (w.a > 0.) c = w.rgb;
     return mix(c, vec3(1), floor(max(0., 1. - t / .5) * 4.) / 4.);
 }
@@ -571,7 +573,7 @@ vec3 fx_drop(vec2 p, float t, float r){
 vec3 tower(vec3 c, vec2 p, float t, float k){
     vec4 w = twister(p, 106., 151., 6., t * 1.5);
     if (w.a > 0.) c = w.rgb;
-    w = crown(p + .5 - vec2(160, 106), 2.6, t, k);
+    w = crown(p + .5 - vec2(160, 106), 2.6, .785 - t * 1.5, k);
     return w.a > 0. ? w.rgb : c;
 }
 

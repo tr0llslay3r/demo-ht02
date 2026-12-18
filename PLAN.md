@@ -36,7 +36,8 @@ HT-02 continues:
    Amiga *twister* (a twisting textured column, which is literally a twisting tower:
    the visual rhyme with HT-01's twisting segments).
 7. **The crown docks on top of it.** The two towers become one, the beacon relights,
-   fire and plasma burst out of it (the climax / drop).
+   plasma bursts out around it (the climax / drop). *(Decided in step 5: no fire; the
+   crown and the twister turn as one piece from the docking on.)*
 8. **Greetings**, the way a cracktro does them.
 9. **The tower sends its own signal on**, out into the void, aimed at a third star.
    End scroller, "TO BE CONTINUED IN HT-03".
@@ -113,7 +114,7 @@ pattern, `S = P / 2` the section. Beats: `T * 125 / 60`. Rows: `T * 50 / 6`.
 | 76.8–92.2   | 10–11 | 5       | **Hyperspace**: **dot tunnel**, then starfield streaks, the palette cycles                                 | fast hats, portamento sweeps                |
 | 92.2–107.5  | 12–13 | 6       | **Arrival**: **voxel landscape** fly-over of the alien world at dusk, two suns, copper sky                   | breakdown: pad-like slow arpeggio, no drums |
 | 107.5–122.9 | 14–15 | 7       | **The other tower**: an Amiga **twister** column on the horizon, growing; **Kefrens bars** around it; in the last bar the crown descends onto its top | build-up again                              |
-| 122.9–138.2 | 16–17 | 8       | **Docking / drop**: the crown lands on the twister, flash, **plasma** + **fire** burst, palette flashing on the beat | the drop: everything, fastest arps          |
+| 122.9–138.2 | 16–17 | 8       | **Docking / drop**: the crown lands on the twister, flash, **plasma**, palette flashing on the beat; crown and twister turn as one piece (no fire) | the drop: everything, fastest arps          |
 | 138.2–153.6 | 18–19 | 9       | **Greetings**: wobbling (sine-distorted) bitmap greetings over copper, the twister tower in the background sending beams | tune A reprise                              |
 | 153.6–169.0 | 20–21 | 10      | **The signal goes out**: the beam leaves the tower towards a third star; **end scroller** (credits, "TO BE CONTINUED IN HT-03"), fade to a blinking cursor | outro: the signal theme again, alone        |
 
@@ -164,7 +165,7 @@ Effect list (each one small in the shader):
 | twister           | per row: rotation angle `a(y, t)`, draw the 4 visible faces of a rotating square, shade by face angle |
 | Kefrens bars      | per row the bar x offset `sin`, bars "stack" downward (draw only if behind)   |
 | plasma            | sum of sines, palette lookup + palette cycling                                 |
-| fire              | noise scrolling upward, shaped by height, fire palette (no feedback buffer needed) |
+| ~~fire~~          | dropped in step 5: a fire plume on the docked crown read as the crown burning |
 | rubber / wobble text | x offset per row `sin(y*k + t)` on the greetings text                       |
 | end scroller      | vertical text scroll, centered lines, fade at top and bottom                  |
 
@@ -204,15 +205,17 @@ HT-01's march they run per pixel over every item.
 5. ✅ **The effects scene by scene**, in story order, checking each with `tools/sheet.sh`.
    *Done in 5 parts: 0 moon cold open, 1 loading, 2 cracktro (step 3), 3 glenz gem +
    decoded coordinates, 4 vector crown liftoff with exhaust bobs, 5 dot tunnel into star
-   streaks, 6 voxel landscape at dusk, 7 twister + Kefrens bars, 8 docking / plasma /
-   fire, 9 greetings + the story scroller's second half, 10 beam to the third star + end
+   streaks, 6 voxel landscape at dusk, 7 twister + Kefrens bars, 8 docking / plasma,
+   9 greetings + the story scroller's second half, 10 beam to the third star + end
    scroller + cursor. Every scene has a sync detail through `hit()` (the masks now also
    cover the motif on the soft pulse and the triangle on ch3). Decisions on the way: the
    scroller text was cut to 168 characters so that sections 2 and 9 together show all of
    it at a constant 2 px per frame; the liftoff starts where the snare roll goes to 8ths
    (pattern 8, row 32); the crown's descent onto the twister happens in the last bar of
    section 7 so that it docks exactly on the drop's first kick. The cuts 1 → 2 and 7 → 8
-   are continuous; the others are hard cuts for step 6.*
+   are continuous, 4 → 5 has a transition (the crown shoots out of frame, falling star
+   streaks, a white flash, radial streaks, the tunnel coming in); the others are hard
+   cuts for step 6.*
 6. **Transitions** between scenes (in cracktro style: wipes, raster splits, flash,
    the "loading" stripes), and the cold open bridging from HT-01's moon.
 7. **Beat sync** pass over all scenes.
