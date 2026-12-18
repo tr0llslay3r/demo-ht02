@@ -512,15 +512,15 @@ vec4 twister(vec2 p, float y0, float y1, float w, float a){
     return vec4(0);
 }
 
-// Kefrens bars: one bar drawn into a line buffer on every row, upwards from the
-// horizon row y1 to row y0, and never cleared, so a pixel shows the last bar that
-// covered its column (looking back down up to 48 rows): a wall standing on the
-// horizon. x = 160 + A sin(phase), phase = rows above y1 * fq; cos(phase) in .a
-// (-9 = no bar). bw = half width, f = flash
+// Kefrens bars: one bar drawn into a line buffer on every row, downwards from
+// row y0 to the horizon row y1, and never cleared, so a pixel shows the last bar
+// that covered its column (looking back up to 48 rows): a wall with a wavy top
+// edge, standing straight on the horizon. x = 160 + A sin(phase), phase = rows
+// above y1 * fq; cos(phase) in .a (-9 = no bar). bw = half width, f = flash
 vec4 kefrens(vec2 p, float y0, float y1, float A, float bw, float fq, float t, float f){
     for (int k = 0; k < 48; k++){
-        float y = p.y + float(k), ph = (y1 - y) * fq + t * 3., u = (p.x + .5 - 160. - A * sin(ph)) / bw;
-        if (p.y < y0 || y > y1) break;
+        float y = p.y - float(k), ph = (y1 - y) * fq + t * 3., u = (p.x + .5 - 160. - A * sin(ph)) / bw;
+        if (y < y0 || p.y > y1) break;
         if (abs(u) < 1.)
             return vec4((.55 + .45 * cos(6.2832 * (y * .012 + t * .3 + vec3(0, .33, .67)))) * (1. - u * u * .7) + max(0., .45 - abs(u)) + f, cos(ph));
     }
