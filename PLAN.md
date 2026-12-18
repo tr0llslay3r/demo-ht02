@@ -176,7 +176,12 @@ HT-01's march they run per pixel over every item.
 
 ## 6. Size budget
 
-* Target: **packed < 16 KB**, plain ELF < 48 KB, both far under 64 KB.
+* Hard limit: **`ht-02.packed` < 64 KB**; it is the file that gets released.
+* Goal: **packed < 32 KB**.
+* The plain ELF size is only a warning sign (a sudden jump means something grew a lot,
+  or a page of padding came back), not a limit.
+* Share code between scenes (stars, logo, font, hash, noise, RGB444) instead of
+  writing a variant per scene.
 * The tracker song data is the new cost: rows are cheap after xz if they repeat; use
   an order list so patterns are reused (the A tune appears in sections 2 and 9).
 * The 8x8 font costs ~60 glyphs x 8 bytes; that is fine.
@@ -204,7 +209,7 @@ HT-01's march they run per pixel over every item.
    motif notes via a new sync mask; blocks 8→1 px, colours 16→2 levels per channel,
    interference rising with the static) and section 1 (loader stripes in the border,
    the cracktro screen tuning in, the logo drops at pattern 3 row 48; seamless cut into
-   section 2). About 0.5 KB packed each. Next: sections 3–10.*
+   section 2). Next: sections 3–10.*
 6. **Transitions** between scenes (in cracktro style: wipes, raster splits, flash,
    the "loading" stripes), and the cold open bridging from HT-01's moon.
 7. **Beat sync** pass over all scenes.
