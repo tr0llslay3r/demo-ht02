@@ -229,11 +229,12 @@ vec3 fx_logo(vec3 c, vec2 p, float y){
 
 // sine scroller: text line 2 at 2x, 2 px per frame, wave per column, copper
 // gradient through the letters, highlight on the glyphs' top row, mirrored
-// below the floor line M in a darker blue
+// below the floor line M in a darker blue. Section 2 shows t = 0..15.36,
+// section 9 continues with t = 15.36..30.72, by then the text has passed
 vec3 fx_scroll(vec3 c, vec2 p, float t){
     const float M = 151.;
     if (t < 0.) return c;
-    float sx = mod(floor(t * 50.) * 2., float(N2 * 16 + 320));
+    float sx = floor(t * 50.) * 2.;
     bool mir = p.y >= M;
     vec2 s = mir ? vec2(p.x + floor(1.5 * sin(p.y * .9 + t * 5.)), 2. * M - 1. - p.y) : p;
     float top = 120. + floor(9. * sin(s.x * .035 + t * 2.6));
@@ -566,6 +567,72 @@ vec3 fx_drop(vec2 p, float t, float r){
     return mix(c, vec3(1), floor(max(0., 1. - t / .5) * 4.) / 4.);
 }
 
+// the tower after docking, small on the horizon (sections 9, 10): the twister
+// standing on row M = 151 with the crown on top, its antenna tip at (160, 76)
+vec3 tower(vec3 c, vec2 p, float t, float k){
+    vec4 w = twister(p, 106., 151., 6., t * 1.5);
+    if (w.a > 0.) c = w.rgb;
+    w = crown(p + .5 - vec2(160, 106), 2.6, t, k);
+    return w.a > 0. ? w.rgb : c;
+}
+
+// section 9, greetings: dusk over water, the tower sending 6 sweeping beams that
+// pulse on the kick, copper bars flashing on the snare, the greetings at 3x with
+// a rubber wobble per row (one page of 2 lines per bar, text line 13), and the
+// story scroller from section 2 finishing at the bottom
+vec3 fx_greet(vec2 p, float t, float r){
+    const float M = 151.;
+    float k = max(0., 1. - hit(0, r) / 3.);
+    vec3 c = dusk(vec2(p.x, min(p.y, 2. * M - 1. - p.y)), M, k);            // below M: the sky mirrored
+    if (p.y >= M) c = c * .45 + vec3(0, 0, .07 + .2 * (p.y - M) / 29.);    // water
+    if (p.y == M) c = vec3(.4, .6, 1);
+    c = fx_bars(tower(c, p, t, k), p.y, t, .35 * max(0., 1. - hit(1, r) / 3.), vec2(40, 26), 0.);
+    vec2 q = p + .5 - vec2(160, 76);
+    float L = length(q);
+    if (q.y < 0. && abs(fract(atan(q.x, -q.y) * .95 + .5 + .4 * sin(t * .8)) - .5) * L < 1. + L * .03)
+        c += vec3(.4, .5, .7) * (.3 + .6 * k) * max(0., 1. - L / 220.);
+    int g = min(int(t / 1.92), 6) * 2;
+    for (int j = 0; j < 2; j++){
+        ivec2 l = L13[g + j];
+        vec2 at = vec2(160 - l.y * 12, 14 + j * 30), s = vec2(p.x + floor(7. * sin(p.y * .19 + t * 4.)), p.y);
+        if (txt(s, at, 3, l.x, l.y) != 0)
+            return ramp(vec3(1), vec3(.6, .9, 1), vec3(.3, .5, 1), vec3(.6, .2, .8), (p.y - at.y) / 21.) + k * .4;
+        if (txt(s - 2., at, 3, l.x, l.y) != 0) c *= .25;
+    }
+    return fx_scroll(c, p, t + 15.36);
+}
+
+// section 10, the signal goes out: night falls over the tower; the beam leaves
+// the antenna for a third star (3 s), every signal motif note sends a bright
+// packet along it and makes the star flare. The end scroller (text line 14,
+// 2x, 1 px per frame, copper gradient, faded in steps at the top and bottom)
+// stops with its last line mid-screen, everything fades out in 4 steps on the
+// way to the silent last rows, leaving a blinking cursor
+vec3 fx_outro(vec2 p, float t, float r){
+    const float M = 151.;
+    float k = max(0., 1. - hit(2, r) / 6.), b = min(t / 3., 1.), S = clamp((t - 2.) * 50., 0., 518.);
+    vec3 c = fx_stars(p, 0.) * .7 + dusk(p, M, 0.) * max(.12, .45 - t * .03);
+    if (p.y >= M) c = vec3(.03, .02, .06);
+    c = tower(c, p, t, k);
+    // the beam and the third star
+    vec2 a = vec2(160, 76), e = vec2(262, 26) - a, q = p + .5 - a;
+    float u = clamp(dot(q, e) / dot(e, e), 0., b), d = length(q - e * u);
+    if (d < 2.) c = mix(c, vec3(.6, .8, 1), d < .8 ? 1. : .4) + float(abs(u - hit(2, r) * .06) < .03) * .5;
+    vec2 g = abs(p + .5 - a - e);
+    if (g.x + g.y < 1.6 || min(g.x, g.y) < .6 && max(g.x, g.y) < 2. + 8. * k * b) c = vec3(1, .95, .8);
+    // the end scroller
+    int i = int(floor((p.y - 180. + S) / 20.));
+    if (i >= 0 && i < N14){
+        vec2 at = vec2(160 - L14[i].y * 8, 180. - S + float(i) * 20.);
+        vec3 h = ramp(vec3(.4, .6, 1), vec3(1), vec3(1, .85, .45), vec3(1, .45, .3), p.y / 179.) * floor(min(1., min(p.y, 179. - p.y) / 36.) * 4.) / 4.;
+        if (txt(p, at, 2, L14[i].x, L14[i].y) != 0) c = h;
+        else if (txt(p - 1., at, 2, L14[i].x, L14[i].y) != 0) c *= .2;
+    }
+    c *= floor(clamp((14.4 - t) / 1.2, 0., 1.) * 4.) / 4.;
+    if (t > 12.4 && fract(t * 2.) < .5 && abs(p.x - 232.5) < 7. && abs(p.y - 89.5) < 7.) c = vec3(1, .6, .2);
+    return c;
+}
+
 // a 2-digit number v at integer pixel `at`, scale s (digits are text line 6)
 int num(vec2 p, vec2 at, int s, int v){
     return txt(p, at, s, O6 + v / 10 % 10, 1) | txt(p + vec2(8 * s, 0), at + vec2(16 * s, 0), s, O6 + v % 10, 1);
@@ -594,6 +661,6 @@ void main(){
     int S = int(T / 15.36);                             // timeline section, 2 patterns each
     float t = T - float(S) * 15.36;                     // time in the section
     vec3 c = S == 0 ? fx_moon(p, t, r) : S == 1 ? fx_load(p, t, r) : S == 2 ? fx_crack(p, t, r)
-           : S == 3 ? fx_glenz(p, t, r) : S == 4 ? fx_lift(p, t, r) : S == 5 ? fx_hyper(p, t, r) : S == 6 ? fx_land(p, t, r) : S == 7 ? fx_tower(p, t, r) : S == 8 ? fx_drop(p, t, r) : fx_info(p, T, r);
+           : S == 3 ? fx_glenz(p, t, r) : S == 4 ? fx_lift(p, t, r) : S == 5 ? fx_hyper(p, t, r) : S == 6 ? fx_land(p, t, r) : S == 7 ? fx_tower(p, t, r) : S == 8 ? fx_drop(p, t, r) : S == 9 ? fx_greet(p, t, r) : fx_outro(p, t, r);
     gl_FragColor = vec4(q444(c, 0.), 1.);              // alpha = glow mask
 }
