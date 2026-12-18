@@ -76,20 +76,17 @@ LINES = [
     # gone by the end of section 9
     "YO!  HIGHTOWER IS BACK ON THE AIR...   THE CROWN HAS CAUGHT A SIGNAL FROM BEYOND"
     "...   WE FOLLOWED IT ACROSS THE STARS AND FOUND ANOTHER TOWER.   NOW THE SIGNAL GOES ON!",
-    "SECTION",                                      # 3 \
-    "PATTERN",                                      # 4  | the timing screen (fx_info)
-    "ROW",                                          # 5 /
-    "0123456789",                                   # 6 digits: digit d is line (O6 + d, 1)
-    "04:19:11",                                     # 7 \
-    "+23:42:07",                                    # 8  | the coordinates (section 3, 4x)
-    "1911 LY",                                      # 9 /
-    "RA",                                           # 10 \
-    "DEC",                                          # 11  | their labels
-    "DIST",                                         # 12 /
-    # 13: the greetings, 2 lines per page, one page per bar (section 9)
+    "0123456789",                                   # 3 digits: digit d is line (O3 + d, 1)
+    "04:19:11",                                     # 4 \
+    "+23:42:07",                                    # 5  | the coordinates (section 3, 4x)
+    "1911 LY",                                      # 6 /
+    "RA",                                           # 7 \
+    "DEC",                                          # 8  | their labels
+    "DIST",                                         # 9 /
+    # 10: the greetings, 2 lines per page, one page per bar (section 9)
     ["GREETINGS", "TO", "FARBRAUSCH", "CONSPIRACY", "FAIRLIGHT", "ASD", "MERCURY", "LOONIES",
      "TBC", "LNX", "RAZOR 1911", "AND", "ALL LINUX", "SCENERS"],
-    # 14: the end scroller (section 10), at most 20 characters per line
+    # 11: the end scroller (section 10), at most 20 characters per line
     ["HT-02  SIGNAL", "", "A HIGHTOWER", "PRODUCTION", "", "CODE, SYNTH, MUSIC,", "PIXELS AND FONT BY",
      "CLAUDE OPUS 5.5,", "AN AI BY ANTHROPIC", "", "X86-64 ASSEMBLY", "GLSL AT 320X180", "",
      "NO SAMPLES.", "NO TEXTURES.", "NO RIPPED MODS.", "", "THE SIGNAL GOES ON", "", "",

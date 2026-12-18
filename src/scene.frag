@@ -337,7 +337,7 @@ vec3 fx_load(vec2 p, float t, float r){
 // ramp, back faces in a cold one) spinning inside the copper bars, pulsing on the
 // kick; the coordinates decode below it in 4x digits, one character per beat,
 // the rest flickering through random digits every row
-const int CO[3] = int[3](O7, O8, O9), CN[3] = int[3](N7, N8, N9), LO[3] = int[3](O10, O11, O12), LN[3] = int[3](N10, N11, N12);
+const int CO[3] = int[3](O4, O5, O6), CN[3] = int[3](N4, N5, N6), LO[3] = int[3](O7, O8, O9), LN[3] = int[3](N7, N8, N9);
 
 vec3 fx_glenz(vec2 p, float t, float r){
     vec3 c = vec3(.05, 0, .15) + vec3(.1, 0, .15) * p.y / 179.;
@@ -360,7 +360,7 @@ vec3 fx_glenz(vec2 p, float t, float r){
     vec2 at = vec2(160 - CN[n] * 16, 140);
     int i = int(p.x - at.x) / 32, on = 0;
     if (p.x >= at.x && i < CN[n])
-        on = txt(p, at + vec2(i * 32, 0), 4, i < dc ? CO[n] + i : O6 + int(hu(uint(i + int(r) * 16)) % 10u), 1);
+        on = txt(p, at + vec2(i * 32, 0), 4, i < dc ? CO[n] + i : O3 + int(hu(uint(i + int(r) * 16)) % 10u), 1);
     if (on != 0) return i < dc ? ramp(vec3(1), vec3(1, 1, .5), vec3(1, .6, .2), vec3(.8, .2, .4), (p.y - 140.) / 32.) + k * .3 : vec3(.2, .6, .7);
     if (txt(p, at + vec2(0, -20), 2, LO[n], LN[n]) != 0) return vec3(.6, .9, 1);
     if (txt(p - 2., at, 4, CO[n], CN[n]) + txt(p - 2., at + vec2(0, -20), 2, LO[n], LN[n]) != 0) return c * .3;
@@ -578,7 +578,7 @@ vec3 tower(vec3 c, vec2 p, float t, float k){
 
 // section 9, greetings: dusk over water, the tower sending 6 sweeping beams that
 // pulse on the kick, copper bars flashing on the snare, the greetings at 3x with
-// a rubber wobble per row (one page of 2 lines per bar, text line 13), and the
+// a rubber wobble per row (one page of 2 lines per bar, text line 10), and the
 // story scroller from section 2 finishing at the bottom
 vec3 fx_greet(vec2 p, float t, float r){
     const float M = 151.;
@@ -593,7 +593,7 @@ vec3 fx_greet(vec2 p, float t, float r){
         c += vec3(.4, .5, .7) * (.3 + .6 * k) * max(0., 1. - L / 220.);
     int g = min(int(t / 1.92), 6) * 2;
     for (int j = 0; j < 2; j++){
-        ivec2 l = L13[g + j];
+        ivec2 l = L10[g + j];
         vec2 at = vec2(160 - l.y * 12, 14 + j * 30), s = vec2(p.x + floor(7. * sin(p.y * .19 + t * 4.)), p.y);
         if (txt(s, at, 3, l.x, l.y) != 0)
             return ramp(vec3(1), vec3(.6, .9, 1), vec3(.3, .5, 1), vec3(.6, .2, .8), (p.y - at.y) / 21.) + k * .4;
@@ -604,7 +604,7 @@ vec3 fx_greet(vec2 p, float t, float r){
 
 // section 10, the signal goes out: night falls over the tower; the beam leaves
 // the antenna for a third star (3 s), every signal motif note sends a bright
-// packet along it and makes the star flare. The end scroller (text line 14,
+// packet along it and makes the star flare. The end scroller (text line 11,
 // 2x, 1 px per frame, copper gradient, faded in steps at the top and bottom)
 // stops with its last line mid-screen, everything fades out in 4 steps on the
 // way to the silent last rows, leaving a blinking cursor
@@ -622,37 +622,15 @@ vec3 fx_outro(vec2 p, float t, float r){
     if (g.x + g.y < 1.6 || min(g.x, g.y) < .6 && max(g.x, g.y) < 2. + 8. * k * b) c = vec3(1, .95, .8);
     // the end scroller
     int i = int(floor((p.y - 180. + S) / 20.));
-    if (i >= 0 && i < N14){
-        vec2 at = vec2(160 - L14[i].y * 8, 180. - S + float(i) * 20.);
+    if (i >= 0 && i < N11){
+        vec2 at = vec2(160 - L11[i].y * 8, 180. - S + float(i) * 20.);
         vec3 h = ramp(vec3(.4, .6, 1), vec3(1), vec3(1, .85, .45), vec3(1, .45, .3), p.y / 179.) * floor(min(1., min(p.y, 179. - p.y) / 36.) * 4.) / 4.;
-        if (txt(p, at, 2, L14[i].x, L14[i].y) != 0) c = h;
-        else if (txt(p - 1., at, 2, L14[i].x, L14[i].y) != 0) c *= .2;
+        if (txt(p, at, 2, L11[i].x, L11[i].y) != 0) c = h;
+        else if (txt(p - 1., at, 2, L11[i].x, L11[i].y) != 0) c *= .2;
     }
     c *= floor(clamp((14.4 - t) / 1.2, 0., 1.) * 4.) / 4.;
     if (t > 12.4 && fract(t * 2.) < .5 && abs(p.x - 232.5) < 7. && abs(p.y - 89.5) < 7.) c = vec3(1, .6, .2);
     return c;
-}
-
-// a 2-digit number v at integer pixel `at`, scale s (digits are text line 6)
-int num(vec2 p, vec2 at, int s, int v){
-    return txt(p, at, s, O6 + v / 10 % 10, 1) | txt(p + vec2(8 * s, 0), at + vec2(16 * s, 0), s, O6 + v % 10, 1);
-}
-
-// placeholder for the sections that are not built yet, for checking the timing
-// against the music: a copper gradient in the section's own colour, a flash on
-// every kick, and SECTION / PATTERN / ROW numbers (S, the song.txt pattern playing, its row)
-vec3 fx_info(vec2 p, float T, float r){
-    int S = int(T / 15.36), P = ORD[min(int(r) / 64, NORD - 1)], R = int(r) % 64;
-    vec3 h = .5 + .5 * cos(float(S) * .9 + vec3(0, 2.1, 4.2));
-    vec3 c = h * (.12 + .5 * p.y / 179.) + .3 * max(0., 1. - hit(0, r) / 2.);
-    if (abs(p.y - mod(floor(r * 4.), 180.)) < 2.) c = mix(c, vec3(1), .5);     // a raster line, 4 px per row
-    int on = txt(p, vec2(32, 46), 3, L3) | num(p, vec2(32. + 8. * 24., 46.), 3, S)
-           | txt(p, vec2(16, 104), 2, L4) | num(p, vec2(16. + 8. * 16., 104.), 2, P)
-           | txt(p, vec2(192, 104), 2, L5) | num(p, vec2(192. + 4. * 16., 104.), 2, R);
-    int sh = txt(p - 1., vec2(32, 46), 3, L3) | num(p - 1., vec2(32. + 8. * 24., 46.), 3, S)
-           | txt(p - 1., vec2(16, 104), 2, L4) | num(p - 1., vec2(16. + 8. * 16., 104.), 2, P)
-           | txt(p - 1., vec2(192, 104), 2, L5) | num(p - 1., vec2(192. + 4. * 16., 104.), 2, R);
-    return on != 0 ? vec3(1) : sh != 0 ? vec3(0) : c;
 }
 
 void main(){

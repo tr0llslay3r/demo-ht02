@@ -109,10 +109,10 @@ pattern, `S = P / 2` the section. Beats: `T * 125 / 60`. Rows: `T * 50 / 6`.
 | 15.4–30.7   | 2–3   | 1       | **Loading**: border loading stripes, the screen "tunes in" (noise, rolling picture), then the **chrome logo** drops in and bounces | static resolves into a drum fill, then the tune starts |
 | 30.7–46.1   | 4–5   | 2       | **Cracktro screen**: chrome logo, copper bars behind it, 3-layer parallax starfield, **sine scroller** at the bottom telling the story (signal, coordinates) | main tune A: arp chords, bass, kick + snare |
 | 46.1–61.4   | 6–7   | 3       | **The decoded signal**: a rotating **glenz vector** (translucent polyhedron) inside raster bars; the coordinates appear as big digits | tune B: lead melody                         |
-| 61.4–76.8   | 8–9   | 4       | **Liftoff**: the crown as a flat-shaded vector object rises off a dotted moon horizon, **vector bobs** trail as exhaust | build: bass + snare roll                    |
+| 61.4–76.8   | 8–9   | 4       | **Liftoff**: the crown as a flat-shaded vector object rises off a dotted moon horizon, **vector bobs** trail as exhaust; lift-off when the snare roll goes to 8ths (pattern 8 row 32) | build: bass + snare roll                    |
 | 76.8–92.2   | 10–11 | 5       | **Hyperspace**: **dot tunnel**, then starfield streaks, the palette cycles                                 | fast hats, portamento sweeps                |
 | 92.2–107.5  | 12–13 | 6       | **Arrival**: **voxel landscape** fly-over of the alien world at dusk, two suns, copper sky                   | breakdown: pad-like slow arpeggio, no drums |
-| 107.5–122.9 | 14–15 | 7       | **The other tower**: an Amiga **twister** column on the horizon, growing; **Kefrens bars** around it      | build-up again                              |
+| 107.5–122.9 | 14–15 | 7       | **The other tower**: an Amiga **twister** column on the horizon, growing; **Kefrens bars** around it; in the last bar the crown descends onto its top | build-up again                              |
 | 122.9–138.2 | 16–17 | 8       | **Docking / drop**: the crown lands on the twister, flash, **plasma** + **fire** burst, palette flashing on the beat | the drop: everything, fastest arps          |
 | 138.2–153.6 | 18–19 | 9       | **Greetings**: wobbling (sine-distorted) bitmap greetings over copper, the twister tower in the background sending beams | tune A reprise                              |
 | 153.6–169.0 | 20–21 | 10      | **The signal goes out**: the beam leaves the tower towards a third star; **end scroller** (credits, "TO BE CONTINUED IN HT-03"), fade to a blinking cursor | outro: the signal theme again, alone        |
@@ -201,15 +201,18 @@ HT-01's march they run per pixel over every item.
 4. ✅ **Compose the tune**: signal theme, tune A, tune B, breakdown, drop, outro.
    Fix the pattern order, then the timeline is fixed. *(Done: 21 patterns, order
    `0..19 1 20`, 168.96 s; the timeline in section 4 stands as drafted.)*
-5. **The effects scene by scene**, in story order, checking each with `tools/sheet.sh`.
-   Note for the cracktro screen: its scroller text (genfont line 2) needs about 97 s to pass,
-   but section 2 lasts 15.36 s, so only its first ~80 characters are seen there. Shorten
-   it, or let the scroller continue in a later section (e.g. the greetings).
-   *Part 1 done: section 0 (moon cold open: crown, earth, craters; antenna blinks on the
-   motif notes via a new sync mask; blocks 8→1 px, colours 16→2 levels per channel,
-   interference rising with the static) and section 1 (loader stripes in the border,
-   the cracktro screen tuning in, the logo drops at pattern 3 row 48; seamless cut into
-   section 2). Next: sections 3–10.*
+5. ✅ **The effects scene by scene**, in story order, checking each with `tools/sheet.sh`.
+   *Done in 5 parts: 0 moon cold open, 1 loading, 2 cracktro (step 3), 3 glenz gem +
+   decoded coordinates, 4 vector crown liftoff with exhaust bobs, 5 dot tunnel into star
+   streaks, 6 voxel landscape at dusk, 7 twister + Kefrens bars, 8 docking / plasma /
+   fire, 9 greetings + the story scroller's second half, 10 beam to the third star + end
+   scroller + cursor. Every scene has a sync detail through `hit()` (the masks now also
+   cover the motif on the soft pulse and the triangle on ch3). Decisions on the way: the
+   scroller text was cut to 168 characters so that sections 2 and 9 together show all of
+   it at a constant 2 px per frame; the liftoff starts where the snare roll goes to 8ths
+   (pattern 8, row 32); the crown's descent onto the twister happens in the last bar of
+   section 7 so that it docks exactly on the drop's first kick. The cuts 1 → 2 and 7 → 8
+   are continuous; the others are hard cuts for step 6.*
 6. **Transitions** between scenes (in cracktro style: wipes, raster splits, flash,
    the "loading" stripes), and the cold open bridging from HT-01's moon.
 7. **Beat sync** pass over all scenes.
