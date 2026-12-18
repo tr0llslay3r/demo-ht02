@@ -236,8 +236,11 @@ HT-01's march they run per pixel over every item.
    triangle counter-line on the sun (9). The breakdown (6) stays calm. The fills before
    each section change are carried by the transitions; the toms count as kicks. The
    list per scene is in CLAUDE.md.*
-8. **README** (with a contact sheet `preview.png`), `CLAUDE.md` for the new project,
-   `-v` render, video.
+8. ✅ **README** (with a contact sheet `preview.png`), `CLAUDE.md` for the new project,
+   `-v` render, video. *Done: `README.md` in HT-01's layout, `preview.png` from
+   `tools/sheet.sh 40.32 54 72 82 100 121.5 130 146` scaled to 1280x1440, `ht-02.mp4`
+   rendered with `make video` (not committed, like the WAV; the YouTube link can go
+   into the README once it is uploaded).*
 
 ---
 
