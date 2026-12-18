@@ -522,7 +522,7 @@ vec3 fire(float i){ return ramp(vec3(.2, 0, .05), vec3(.85, .15, 0), vec3(1, .6,
 float flame(vec2 q, float t){ return .7 * vn(q * vec2(.07, .035) + vec2(0, t * 3.)) + .4 * vn(q * vec2(.16, .08) + vec2(9, t * 6.)); }
 
 // section 7, the other tower: flying towards the twister on the horizon (it grows
-// from 6 px to 80 px tall), Kefrens bars spiralling around it, flashing on the
+// from 6 px to 80 px tall) in front of a wall of Kefrens bars, flashing on the
 // kick, the twist jerking with it. On the snare roll at the end (r 992) the crown
 // comes down and touches the top on row 1024, the first kick of the drop
 vec3 fx_tower(vec2 p, float t, float r){
@@ -533,9 +533,9 @@ vec3 fx_tower(vec2 p, float t, float r){
         float d = 30. / (p.y - hz + .5) + t * 4. * s;                // ground rows rushing past
         c = vec3(.15, .05, .17) + vec3(.25, .1, .2) * (p.y - hz) / 30. + (fract(d) < .2 ? vec3(.1, .05, .1) : vec3(0));
     }
-    vec4 kb = kefrens(p, y0 + 4., 6. + 30. * s, 1.5 + 4. * s, t, k * .4);
+    vec4 kb = kefrens(p, y0 - 6. * s, 10. + 70. * s, 1.5 + 4. * s, t, k * .4);
     vec4 tw = twister(p, y0, hz + 3., 11. * s, t * 1.2 + k * .3);
-    c = kb.a > -9. && (tw.a == 0. || kb.a > 0.) ? kb.rgb : tw.a > 0. ? tw.rgb : c;
+    c = tw.a > 0. ? tw.rgb : kb.a > -9. ? kb.rgb : c;                        // the bars stay behind the tower
     float d = max(0., 1024. - r);
     vec4 w = crown(p + .5 - vec2(160, y0 - d * d * .12), 6., t * .7, 1.);
     if (w.a > 0. && d < 40.) c = w.rgb;
@@ -545,21 +545,20 @@ vec3 fx_tower(vec2 p, float t, float r){
 
 // section 8, docking / the drop: a white flash as the crown docks, then a plasma
 // sky (sum of sines through a 16-entry palette that jumps every half bar and
-// flashes on every kick), fire bursting out of the docking point behind the
-// towers, and a burning horizon. The twister spins faster
+// flashes on every kick), a plume of fire rising out of the docking point behind
+// the crown. The twister spins faster
 vec3 fx_drop(vec2 p, float t, float r){
     const float hz = 150., y0 = 70.;
     float k = max(0., 1. - hit(0, r) / 4.), b = min(t / 1.2, 1.);
     float v = sin(p.x * .031 + t * 1.3) + sin(p.y * .043 - t * 1.7) + sin((p.x + p.y) * .021 + t) + sin(length(p - vec2(160, 60)) * .06 - t * 2.);
     float l = floor(mod(v * 2.5 + t * 8. + floor(r / 32.) * 5., 16.)) / 16.;
     vec3 c = (.5 + .5 * cos(6.2832 * (l + vec3(0, .33, .67)))) * (.3 + .35 * k) + k * k * .3;
-    // the burst: flames out of the docking point, rising far, spreading less, a bit below
+    // the beacon fire: one plume rising out of the docking point, widening upwards,
+    // its edge frayed by the flame noise; taller over the first 1.2 s, wider on the kick
     vec2 q = p + .5 - vec2(160, y0);
-    float f = flame(q, t) - length(vec2(q.x / (16. + 55. * b + 14. * k), min(q.y, 0.) / (20. + 110. * b) + max(q.y, 0.) / 16.)) * .7;
-    if (p.y > hz) c = vec3(.08, .02, .1);
-    float g = flame(p, t) - (180. - p.y) / (22. + 14. * k);                   // the burning horizon
-    f = max(f, g);
-    if (f > .15) c = fire((f - .15) * 1.6);
+    float h = -q.y, f = 1.1 - abs(q.x) / (9. + max(h, 0.) * .35 + 10. * k) - max(h, 0.) / (40. + 90. * b) - max(-h, 0.) / 6. + (flame(q, t) - .55) * .9;
+    if (p.y > hz) c = vec3(.08, .02, .1) + vec3(.25, .08, 0) * (1. - (p.y - hz) / 30.);   // dark ground, lit by the fire
+    if (f > .15) c = fire((f - .15) * 1.5);
     vec4 tw = twister(p, y0, hz + 3., 11., t * 2.2 + k * .5);
     if (tw.a > 0.) c = tw.rgb + k * .15;
     vec4 w = crown(p + .5 - vec2(160, y0), 6., t * 1.4, k);
@@ -594,7 +593,7 @@ vec3 fx_greet(vec2 p, float t, float r){
     int g = min(int(t / 1.92), 6) * 2;
     for (int j = 0; j < 2; j++){
         ivec2 l = L10[g + j];
-        vec2 at = vec2(160 - l.y * 12, 14 + j * 30), s = vec2(p.x + floor(7. * sin(p.y * .19 + t * 4.)), p.y);
+        vec2 at = vec2(160 - l.y * 12, 14 + j * 30), s = vec2(p.x + floor(1.5 * sin(p.y * .12 + t * 3.) + .5), p.y);
         if (txt(s, at, 3, l.x, l.y) != 0)
             return ramp(vec3(1), vec3(.6, .9, 1), vec3(.3, .5, 1), vec3(.6, .2, .8), (p.y - at.y) / 21.) + k * .4;
         if (txt(s - 2., at, 3, l.x, l.y) != 0) c *= .25;
