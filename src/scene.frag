@@ -479,6 +479,93 @@ vec3 fx_land(vec2 p, float t, float r){
     return mix(c, vec3(.85, .4, .35), min(fg, 1.));
 }
 
+// the twister tower (sections 7-10): a square column, rotated per row by angle a
+// plus a twist along its height; of the 4 faces the visible ones are those whose
+// left edge is left of their right edge, shaded by their width (4 flat shades),
+// with floors and lit windows like HT-01's tower. Centre column 160, rows y0..y1,
+// half width w. .a = 1 where it covers the pixel
+vec4 twister(vec2 p, float y0, float y1, float w, float a){
+    if (p.y < y0 || p.y >= y1) return vec4(0);
+    float v = (p.y - y0) / (y1 - y0), b = a + v * 3. * sin(a * .37 + 1.);
+    for (int i = 0; i < 4; i++){
+        float c0 = b + float(i) * 1.5708, x0 = 160. + w * sin(c0), x1 = 160. + w * sin(c0 + 1.5708), u = (p.x + .5 - x0) / (x1 - x0);
+        if (x1 > x0 && u >= 0. && u < 1.){
+            vec3 c = (i & 1) == 0 ? vec3(.45, .5, .85) : vec3(.6, .35, .75);
+            float fl = v * 24.;
+            if (w > 6. && fract(fl) < .45 && abs(fract(u * 3.) - .5) < .22)
+                c = (hu(uint(fl) * 16u + uint(i) * 4u + uint(u * 3.)) & 3u) != 0u ? vec3(1, .62, .25) : vec3(.1);
+            return vec4(c * (.3 + .7 * floor((x1 - x0) / w / 1.42 * 4.) / 4.), 1);
+        }
+    }
+    return vec4(0);
+}
+
+// Kefrens bars: one bar drawn into a line buffer on every row from y0 down and
+// never cleared, so a pixel shows the last bar that covered its column (looking
+// back up to 48 rows). The bar circles the tower: x = 160 + A sin(phase), depth
+// cos(phase) in .a (-9 = no bar). bw = half width, f = flash
+vec4 kefrens(vec2 p, float y0, float A, float bw, float t, float f){
+    for (int k = 0; k < 48; k++){
+        float y = p.y - float(k), ph = y * .16 + t * 3., u = (p.x + .5 - 160. - A * sin(ph)) / bw;
+        if (y < y0) break;
+        if (abs(u) < 1.)
+            return vec4((.55 + .45 * cos(6.2832 * (y * .012 + t * .3 + vec3(0, .33, .67)))) * (1. - u * u * .7) + max(0., .45 - abs(u)) + f, cos(ph));
+    }
+    return vec4(0, 0, 0, -9);
+}
+
+// fire palette, i = 0..1 (black, red, orange, yellow-white)
+vec3 fire(float i){ return ramp(vec3(.2, 0, .05), vec3(.85, .15, 0), vec3(1, .6, .1), vec3(1, 1, .75), i); }
+
+// flame noise at q (y down): two octaves stretched upright and scrolling upwards
+float flame(vec2 q, float t){ return .7 * vn(q * vec2(.07, .035) + vec2(0, t * 3.)) + .4 * vn(q * vec2(.16, .08) + vec2(9, t * 6.)); }
+
+// section 7, the other tower: flying towards the twister on the horizon (it grows
+// from 6 px to 80 px tall), Kefrens bars spiralling around it, flashing on the
+// kick, the twist jerking with it. On the snare roll at the end (r 992) the crown
+// comes down and touches the top on row 1024, the first kick of the drop
+vec3 fx_tower(vec2 p, float t, float r){
+    const float hz = 150.;
+    float s = exp2(-3.7 * (1. - t / 15.36)), k = max(0., 1. - hit(0, r) / 3.), y0 = hz - 80. * s;
+    vec3 c = dusk(p, hz, 0.);
+    if (p.y >= hz){
+        float d = 30. / (p.y - hz + .5) + t * 4. * s;                // ground rows rushing past
+        c = vec3(.15, .05, .17) + vec3(.25, .1, .2) * (p.y - hz) / 30. + (fract(d) < .2 ? vec3(.1, .05, .1) : vec3(0));
+    }
+    vec4 kb = kefrens(p, y0 + 4., 6. + 30. * s, 1.5 + 4. * s, t, k * .4);
+    vec4 tw = twister(p, y0, hz + 3., 11. * s, t * 1.2 + k * .3);
+    c = kb.a > -9. && (tw.a == 0. || kb.a > 0.) ? kb.rgb : tw.a > 0. ? tw.rgb : c;
+    float d = max(0., 1024. - r);
+    vec4 w = crown(p + .5 - vec2(160, y0 - d * d * .12), 6., t * .7, 1.);
+    if (w.a > 0. && d < 40.) c = w.rgb;
+    if (d < 40. && d > 0. && abs(p.x - 160.) < 3. && p.y > y0 - d * d * .12 && p.y < y0 - d * d * .12 + 4. + 3. * fract(t * 25.)) c = fire(.8);   // retro burn
+    return c;
+}
+
+// section 8, docking / the drop: a white flash as the crown docks, then a plasma
+// sky (sum of sines through a 16-entry palette that jumps every half bar and
+// flashes on every kick), fire bursting out of the docking point behind the
+// towers, and a burning horizon. The twister spins faster
+vec3 fx_drop(vec2 p, float t, float r){
+    const float hz = 150., y0 = 70.;
+    float k = max(0., 1. - hit(0, r) / 4.), b = min(t / 1.2, 1.);
+    float v = sin(p.x * .031 + t * 1.3) + sin(p.y * .043 - t * 1.7) + sin((p.x + p.y) * .021 + t) + sin(length(p - vec2(160, 60)) * .06 - t * 2.);
+    float l = floor(mod(v * 2.5 + t * 8. + floor(r / 32.) * 5., 16.)) / 16.;
+    vec3 c = (.5 + .5 * cos(6.2832 * (l + vec3(0, .33, .67)))) * (.3 + .35 * k) + k * k * .3;
+    // the burst: flames out of the docking point, rising far, spreading less, a bit below
+    vec2 q = p + .5 - vec2(160, y0);
+    float f = flame(q, t) - length(vec2(q.x / (16. + 55. * b + 14. * k), min(q.y, 0.) / (20. + 110. * b) + max(q.y, 0.) / 16.)) * .7;
+    if (p.y > hz) c = vec3(.08, .02, .1);
+    float g = flame(p, t) - (180. - p.y) / (22. + 14. * k);                   // the burning horizon
+    f = max(f, g);
+    if (f > .15) c = fire((f - .15) * 1.6);
+    vec4 tw = twister(p, y0, hz + 3., 11., t * 2.2 + k * .5);
+    if (tw.a > 0.) c = tw.rgb + k * .15;
+    vec4 w = crown(p + .5 - vec2(160, y0), 6., t * 1.4, k);
+    if (w.a > 0.) c = w.rgb;
+    return mix(c, vec3(1), floor(max(0., 1. - t / .5) * 4.) / 4.);
+}
+
 // a 2-digit number v at integer pixel `at`, scale s (digits are text line 6)
 int num(vec2 p, vec2 at, int s, int v){
     return txt(p, at, s, O6 + v / 10 % 10, 1) | txt(p + vec2(8 * s, 0), at + vec2(16 * s, 0), s, O6 + v % 10, 1);
@@ -507,6 +594,6 @@ void main(){
     int S = int(T / 15.36);                             // timeline section, 2 patterns each
     float t = T - float(S) * 15.36;                     // time in the section
     vec3 c = S == 0 ? fx_moon(p, t, r) : S == 1 ? fx_load(p, t, r) : S == 2 ? fx_crack(p, t, r)
-           : S == 3 ? fx_glenz(p, t, r) : S == 4 ? fx_lift(p, t, r) : S == 5 ? fx_hyper(p, t, r) : S == 6 ? fx_land(p, t, r) : fx_info(p, T, r);
+           : S == 3 ? fx_glenz(p, t, r) : S == 4 ? fx_lift(p, t, r) : S == 5 ? fx_hyper(p, t, r) : S == 6 ? fx_land(p, t, r) : S == 7 ? fx_tower(p, t, r) : S == 8 ? fx_drop(p, t, r) : fx_info(p, T, r);
     gl_FragColor = vec4(q444(c, 0.), 1.);              // alpha = glow mask
 }
