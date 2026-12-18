@@ -216,8 +216,19 @@ HT-01's march they run per pixel over every item.
    are continuous, 4 → 5 has a transition (the crown shoots out of frame, falling star
    streaks, a white flash, radial streaks, the tunnel coming in); the others are hard
    cuts for step 6.*
-6. **Transitions** between scenes (in cracktro style: wipes, raster splits, flash,
+6. ✅ **Transitions** between scenes (in cracktro style: wipes, raster splits, flash,
    the "loading" stripes), and the cold open bridging from HT-01's moon.
+   *Done: every cut ends on the downbeat of the new section. 0 → 1 the interference
+   takes over row by row (a quarter more per beat); 2 → 3 a raster split with a copper
+   bar moving down over the last beat; 3 → 4 the coordinates lock in ("LOCKED"), the gem
+   swells and flashes white, the moon comes out of the flash; 4 → 5 the crown shoots out
+   of frame into a white flash and the tunnel; 5 → 6 the star streaks slow down and
+   shrink while the dusk fades in per beat; 6 → 7 the camera tilts up until the horizon
+   is section 7's and the twister rises over it; 8 → 9 the plasma melts into copper
+   rows that become the lake at dusk while the camera pulls back from the tower;
+   9 → 10 night falls per beat and the greeting beams merge into the one beam to the
+   third star. The fire idea for 8 → 9 was replaced, since the fire was dropped in
+   step 5. The tower's angle now runs on through sections 7–10 without a jump.*
 7. **Beat sync** pass over all scenes.
 8. **README** (with a contact sheet `preview.png`), `CLAUDE.md` for the new project,
    `-v` render, video.

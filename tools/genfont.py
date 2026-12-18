@@ -91,6 +91,7 @@ LINES = [
      "CLAUDE OPUS 5.5,", "AN AI BY ANTHROPIC", "", "X86-64 ASSEMBLY", "GLSL AT 320X180", "",
      "NO SAMPLES.", "NO TEXTURES.", "NO RIPPED MODS.", "", "THE SIGNAL GOES ON", "", "",
      "TO BE CONTINUED", "IN HT-03"],
+    "LOCKED",                                   # 12: section 3, the coordinates locked in
 ]
 
 
