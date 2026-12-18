@@ -74,17 +74,79 @@ vec3 fx_stars(vec2 p, float t){
 
 // copper bars: 5 bars spaced evenly around a rotating, tilted cylinder; each row
 // shows the nearest bar (depth test), back bars darker. Colour from the row only;
-// w = flash (snare)
-vec3 fx_bars(vec3 c, float y, float t, float w){
+// w = flash (snare), m = (centre row, amplitude), zs = which half: 0 all bars,
+// -1 only the back ones, 1 only the front ones (to put an object inside the bars)
+vec3 fx_bars(vec3 c, float y, float t, float w, vec2 m, float zs){
     float zb = -2.;
     for (int i = 0; i < 5; i++){
         float a = t * 1.3 + float(i) * 1.2566;
         float z = cos(a);
-        float d = abs(y - floor(54. + 40. * sin(a) + 6. * z)) / 6.5;   // 13-row bars
-        if (d <= 1. && z > zb){
+        float d = abs(y - floor(m.x + m.y * sin(a) + 6. * z)) / 6.5;   // 13-row bars
+        if (d <= 1. && z > zb && z * zs >= 0.){
             zb = z;
             vec3 h = i == 0 ? vec3(1, .15, .1) : i == 1 ? vec3(1, .6, 0) : i == 2 ? vec3(.2, .9, .2) : i == 3 ? vec3(.1, .5, 1) : vec3(.7, .2, 1);
             c = (h * (1. - d * d) + max(0., .6 - d * 2.) + w) * (.6 + .4 * z);
+        }
+    }
+    return c;
+}
+
+// --- flat vector objects: ray vs. convex polyhedron, orthographic ---------------
+
+// object space = rot(yaw, pitch) * view space; a view normal is n_obj * M
+mat3 rot(float a, float b){
+    float c = cos(a), s = sin(a), C = cos(b), S = sin(b);
+    return mat3(c, 0, s, 0, 1, 0, -s, 0, c) * mat3(1, 0, 0, 0, C, S, 0, -S, C);
+}
+
+// face i of the shapes below: 0-5 the box faces (+-x, +-y, +-z), 6-13 the octahedron's
+vec3 fnrm(int i){
+    return i < 6 ? vec3(equal(ivec3(i / 2), ivec3(0, 1, 2))) * float(i % 2 * 2 - 1)
+                 : vec3((i - 6) & 1, (i - 6) >> 1 & 1, (i - 6) >> 2 & 1) * 2. - 1.;
+}
+
+// ray o + t d against a convex shape scaled by H: k = 0 box |x| <= 1, 1 octahedron
+// |x| + |y| + |z| <= 1, 2 gem (the box cut by |x| + |y| + |z| <= 1.6: 14 faces).
+// Returns (t in, t out), a miss when t in >= t out; fi / fo = entry / exit face
+vec2 cvx(vec3 o, vec3 d, vec3 H, int k, out int fi, out int fo){
+    o /= H; d /= H;
+    float a = -1e9, b = 1e9;
+    fi = fo = 0;
+    for (int i = 0; i < 14; i++){
+        if (k == 1 && i < 6 || k == 0 && i > 5) continue;
+        vec3 n = fnrm(i);
+        float dn = dot(n, d), t = ((i > 5 && k == 2 ? 1.6 : 1.) - dot(n, o)) / dn;
+        if (dn < 0.){ if (t > a){ a = t; fi = i; } }
+        else if (t < b){ b = t; fo = i; }
+    }
+    return vec2(a, b);
+}
+
+// the crown as a flat-shaded vector object: engine, two boxes, antenna, landing
+// struts; 3 shades by face, lit windows on the boxes. q = pixel relative to the
+// foot, s = pixels per unit (the crown is 11.4 units tall), a = spin, l = light at
+// the antenna tip (0..1). .a = 1 where the crown covers the pixel
+const vec3 CP[6] = vec3[6](vec3(0, .3, 0), vec3(0, 1.9, 0), vec3(0, 4.4, 0), vec3(0, 8.4, 0), vec3(0, .45, 0), vec3(0, .45, 0));
+const vec3 CH[6] = vec3[6](vec3(.55, .3, .55), vec3(1.26, 1.5, 1.26), vec3(.72, 1, .72), vec3(.07, 3, .07), vec3(2.1, .1, .12), vec3(.12, .1, 2.1));
+
+vec4 crown(vec2 q, float s, float a, float l){
+    q /= s;
+    if (length(q - vec2(0, -11.5)) < 1.5 / s + .3) return vec4(vec3(1, .2, .1) * (.3 + l), 1);
+    mat3 M = rot(a, .3);
+    vec3 o = M * vec3(q.x, -q.y, -30), d = M * vec3(0, 0, 1);
+    float tb = 1e9;
+    vec4 c = vec4(0);
+    for (int i = 0; i < 6; i++){
+        int fi, fo;
+        vec2 t = cvx(o - CP[i], d, CH[i], 0, fi, fo);
+        if (t.x < t.y && t.x < tb){
+            tb = t.x;
+            float e = dot(fnrm(fi) * M, vec3(-.55, .6, -.58));
+            c = vec4(e > .3 ? vec3(.78, .8, .92) : e > -.2 ? vec3(.45, .47, .62) : vec3(.2, .2, .32), 1);
+            vec3 h = o + d * t.x - CP[i];
+            float u = fi < 2 ? h.z : h.x;
+            if (i > 0 && i < 3 && fi / 2 != 1 && fract(h.y * 1.6 + .2) < .5 && fract(u * 1.5 + .25) < .5)
+                c.rgb = (hu(uint(int(u * 1.5 + 9.)) * 7u + uint(int(h.y * 1.6 + 9.)) + uint(fi)) & 3u) != 0u ? vec3(1, .62, .25) : vec3(.12);
         }
     }
     return c;
@@ -187,7 +249,7 @@ vec3 fx_crack(vec2 p, float t, float r){
     const float M = 151.;
     if (p.y >= M) c = c * .5 + vec3(0, 0, .07 + .2 * (p.y - M) / 29.);     // water below the floor
     if (p.y == M) c = vec3(.4, .6, 1);                                     // floor line
-    c = fx_bars(c, p.y, t, .35 * max(0., 1. - hit(1, r) / 3.));           // snare flash
+    c = fx_bars(c, p.y, t, .35 * max(0., 1. - hit(1, r) / 3.), vec2(54, 40), 0.);   // snare flash
     // logo: drops in with damped bounces, then hops on every kick
     float k = hit(0, r), l = r * .12 - 28.8;
     float hop = k < 4. ? k * (1. - k / 4.) * 5. * min(1., l / 2.) : 0.;
@@ -265,6 +327,80 @@ vec3 fx_load(vec2 p, float t, float r){
     return mix(c, vec3(float(hu(uint(p.x) + uint(p.y) * 320u + f * 57600u) & 255u) / 255.), n);
 }
 
+// section 3, the decoded signal: a glenz gem (front faces translucent in a warm
+// ramp, back faces in a cold one) spinning inside the copper bars, pulsing on the
+// kick; the coordinates decode below it in 4x digits, one character per beat,
+// the rest flickering through random digits every row
+const int CO[3] = int[3](O7, O8, O9), CN[3] = int[3](N7, N8, N9), LO[3] = int[3](O10, O11, O12), LN[3] = int[3](N10, N11, N12);
+
+vec3 fx_glenz(vec2 p, float t, float r){
+    vec3 c = vec3(.05, 0, .15) + vec3(.1, 0, .15) * p.y / 179.;
+    c = fx_bars(c, p.y, t, 0., vec2(80, 64), -1.);
+    float k = max(0., 1. - hit(0, r) / 3.);
+    mat3 M = rot(t * 1.1, t * .7);
+    int fi, fo;
+    vec3 o = M * vec3((p + .5 - vec2(160, 78)) / (38. + 5. * k), -9), d = M * vec3(0, 0, 1);
+    vec2 h = cvx(o * vec3(1, -1, 1), d * vec3(1, -1, 1), vec3(1, 1.35, 1), 2, fi, fo);
+    if (h.x < h.y){
+        vec3 L = vec3(-.5, .6, -.6) * M * vec3(1, -1, 1);
+        float ef = dot(fnrm(fi), L) * .5 + .5, eb = .5 - dot(fnrm(fo), L) * .5;
+        vec3 b = ramp(vec3(0, .05, .2), vec3(0, .2, .6), vec3(.2, .6, 1), vec3(.8, 1, 1), eb);
+        vec3 f = ramp(vec3(.25, 0, .25), vec3(.8, .1, .45), vec3(1, .55, .6), vec3(1, 1, .9), ef);
+        c = mix(mix(c, b, .7), f, (fi & 1) == 0 ? .8 : .35) + k * .15;
+    }
+    c = fx_bars(c, p.y, t, 0., vec2(80, 64), 1.);
+    // the coordinates: line n for 5.12 s each, label at 2x above
+    int n = min(int(t / 5.12), 2), dc = int((t - float(n) * 5.12) / .48);
+    vec2 at = vec2(160 - CN[n] * 16, 140);
+    int i = int(p.x - at.x) / 32, on = 0;
+    if (p.x >= at.x && i < CN[n])
+        on = txt(p, at + vec2(i * 32, 0), 4, i < dc ? CO[n] + i : O6 + int(hu(uint(i + int(r) * 16)) % 10u), 1);
+    if (on != 0) return i < dc ? ramp(vec3(1), vec3(1, 1, .5), vec3(1, .6, .2), vec3(.8, .2, .4), (p.y - 140.) / 32.) + k * .3 : vec3(.2, .6, .7);
+    if (txt(p, at + vec2(0, -20), 2, LO[n], LN[n]) != 0) return vec3(.6, .9, 1);
+    if (txt(p - 2., at, 4, CO[n], CN[n]) + txt(p - 2., at + vec2(0, -20), 2, LO[n], LN[n]) != 0) return c * .3;
+    return c;
+}
+
+// section 4, liftoff: the vector crown on a dotted moon, the engine coughing on
+// the snares; it lifts off when the snare roll goes to 8ths (pattern 8, row 32,
+// r = 544) and accelerates, the moon falls away and curves, vector bobs trail
+// as exhaust (white -> yellow -> red -> smoke, the newest on top)
+float alt(float r){ float l = max(0., (r - 544.) * .12); return 1.2 * l * l; }   // altitude, px
+
+vec3 fx_lift(vec2 p, float t, float r){
+    float A = alt(r), v = A - alt(r - 1.), cam = max(0., A - 60.);   // v: climb per row
+    float y = 128. - min(A, 60.) - max(0., A - 130.) * 1.5;           // the crown's foot on screen
+    vec3 c = fx_stars(p, 0.);
+    // the moon: a perspective grid of dots under a horizon that sinks and curves
+    float hz = 100. + cam * .9, yy = floor(p.y - hz - (p.x - 160.) * (p.x - 160.) * (.0006 + cam * .00004));
+    if (yy == 0.) c = vec3(.25, .27, .35);
+    if (yy > 0.){
+        // the nearest grid point (spacing 1/4 in depth z and in x), its distance in pixels
+        float F = 320. / (1. + cam * .03), z = F / (yy + .5), x = (p.x + .5 - 160.) * z / 80.;
+        vec2 e = vec2(abs(x - floor(x + .5)) * 80. / z, abs(z - floor(z + .5)) * F / (z * z));
+        uint h = hu(uint(int(floor(x + .5) + 999.)) * 31u + uint(floor(z + .5)));
+        c = length(e) < max(.6, 3.6 - z / 3.) && z < 40. ? vec3(.55, .58, .7) * (1.1 - z / 45.) * ((h & 3u) == 0u ? .45 : 1.) : vec3(0);
+    }
+    // exhaust bobs
+    float k = r < 544. ? max(0., 1. - hit(1, r) / 5.) : 1. + .5 * max(0., 1. - hit(1, r) / 2.), ab = 2.;
+    for (int i = 0; i < 20; i++){
+        float a = fract(t * 1.6 + float(i) / 20.);                       // age 0..1
+        float sp = float(hu(uint(i) + uint(t * 1.6 + float(i) / 20.) * 20u) & 255u) / 128. - 1.;
+        // on the ground the puffs spread sideways as dust, in flight they trail below
+        vec2 b = v < .1 ? vec2(160. + sp * a * 150., y + 4. - a * 10.)
+                        : vec2(160. + sp * a * (20. + 12. * v), y + 6. + a * (a * 30. + v * 25.));
+        float rad = (2. + 7. * a) * k;
+        vec2 q = p + .5 - b;
+        if (length(q) < rad && a < ab){
+            ab = a;
+            float s = length(q + rad * .35) / rad;
+            c = ramp(vec3(1), vec3(1, .85, .3), vec3(.9, .3, .1), vec3(.25, .2, .25), a * 1.3) * (s < .3 ? 1.3 : s < .8 ? 1. : .7);
+        }
+    }
+    vec4 w = crown(p + .5 - vec2(160, y), 8., t * .7, max(0., 1. - hit(1, r) / 3.));
+    return w.a > 0. ? w.rgb : c;
+}
+
 // a 2-digit number v at integer pixel `at`, scale s (digits are text line 6)
 int num(vec2 p, vec2 at, int s, int v){
     return txt(p, at, s, O6 + v / 10 % 10, 1) | txt(p + vec2(8 * s, 0), at + vec2(16 * s, 0), s, O6 + v % 10, 1);
@@ -291,6 +427,8 @@ void main(){
     vec2 p = vec2(floor(gl_FragCoord.x), 179. - floor(gl_FragCoord.y));
     float T = U.x, r = T * 50. / 6.;                    // r: the player's row position
     int S = int(T / 15.36);                             // timeline section, 2 patterns each
-    vec3 c = S == 0 ? fx_moon(p, T, r) : S == 1 ? fx_load(p, T - 15.36, r) : S == 2 ? fx_crack(p, T - 30.72, r) : fx_info(p, T, r);
+    float t = T - float(S) * 15.36;                     // time in the section
+    vec3 c = S == 0 ? fx_moon(p, t, r) : S == 1 ? fx_load(p, t, r) : S == 2 ? fx_crack(p, t, r)
+           : S == 3 ? fx_glenz(p, t, r) : S == 4 ? fx_lift(p, t, r) : fx_info(p, T, r);
     gl_FragColor = vec4(q444(c, 0.), 1.);              // alpha = glow mask
 }

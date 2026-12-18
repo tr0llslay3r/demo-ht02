@@ -85,6 +85,12 @@ LINES = [
     "PATTERN",                                      # 4  | the timing screen (fx_info)
     "ROW",                                          # 5 /
     "0123456789",                                   # 6 digits: digit d is line (O6 + d, 1)
+    "04:19:11",                                     # 7 \
+    "+23:42:07",                                    # 8  | the coordinates (section 3, 4x)
+    "1911 LY",                                      # 9 /
+    "RA",                                           # 10 \
+    "DEC",                                          # 11  | their labels
+    "DIST",                                         # 12 /
 ]
 
 
