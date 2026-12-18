@@ -27,15 +27,18 @@ Sync data (build/sync.glsl, for the shader)
 -------------------------------------------
   #define NORD n           order list length
   const int  ORD[NORD]     the order list
-  const uint KM[2*npat]    kick rows: bit r % 32 of KM[2*pattern + r / 32] is set when
-  const uint SM[2*npat]    a note plays instrument KICK (SNARE) on row r in any channel
-                           (a note without an instrument number uses the channel's last one
-                           in that pattern; E9x retriggers are not included)
+  #define NPAT n           number of patterns
+  const uint HM[3*2*npat]  hit rows: bit r % 32 of HM[(s * NPAT + pattern) * 2 + r / 32] is set
+                           when a note of HITS[s] plays on row r (s 0 kick, 1 snare, 2 signal
+                           motif; a note without an instrument number uses the channel's last
+                           one in that pattern; E9x retriggers are not included)
 """
 import re, sys
 
 NCH, ROWS = 6, 64
-KICK, SNARE = 5, 6                       # instrument numbers, as in insts in src/ht-02.s
+# hit masks for the shader, in hit(s, r) order: (instrument as in insts in src/ht-02.s,
+# channel or None for any). 0 kick, 1 snare, 2 the signal motif (soft pulse on the lead channel)
+HITS = [(5, None), (6, None), (0x0A, 2)]
 SR, TICK, SPEED = 44100, 882, 6
 NOTES = {"C-": 0, "C#": 1, "D-": 2, "D#": 3, "E-": 4, "F-": 5, "F#": 6,
          "G-": 7, "G#": 8, "A-": 9, "A#": 10, "B-": 11}
@@ -122,29 +125,26 @@ for p in range(len(pats)):
     packed.append(b)
 
 if len(sys.argv) > 3:
-    masks = {KICK: [], SNARE: []}
-    for p in range(len(pats)):
-        last = [0] * NCH
-        m = {KICK: 0, SNARE: 0}
-        for r, row in enumerate(pats[p]):
-            for c in range(NCH):
-                cl = row[c]
-                if not cl:
-                    continue
-                hdr, k, note = cl[0], 1, None
-                if hdr & 1:
-                    note = cl[k]; k += 1
-                if hdr & 2:
-                    last[c] = cl[k]
-                if note is not None and note != 255 and last[c] in m:
-                    m[last[c]] |= 1 << r
-        for i in m:
-            masks[i] += [m[i] & 0xffffffff, m[i] >> 32]
-    g = ["#define NORD %d" % len(order),
-         "const int ORD[%d]=int[%d](%s);" % (len(order), len(order), ",".join(map(str, order)))]
-    for name, i in (("KM", KICK), ("SM", SNARE)):
-        v = masks[i]
-        g.append("const uint %s[%d]=uint[%d](%s);" % (name, len(v), len(v), ",".join("%du" % x for x in v)))
+    hm = []
+    for ins, ch in HITS:
+        for p in range(len(pats)):
+            last, m = [0] * NCH, 0
+            for r, row in enumerate(pats[p]):
+                for c in range(NCH):
+                    cl = row[c]
+                    if not cl:
+                        continue
+                    hdr, k, note = cl[0], 1, None
+                    if hdr & 1:
+                        note = cl[k]; k += 1
+                    if hdr & 2:
+                        last[c] = cl[k]
+                    if note is not None and note != 255 and last[c] == ins and ch in (None, c):
+                        m |= 1 << r
+            hm += [m & 0xffffffff, m >> 32]
+    g = ["#define NORD %d" % len(order), "#define NPAT %d" % len(pats),
+         "const int ORD[%d]=int[%d](%s);" % (len(order), len(order), ",".join(map(str, order))),
+         "const uint HM[%d]=uint[%d](%s);" % (len(hm), len(hm), ",".join("%du" % x for x in hm))]
     open(sys.argv[3], "w").write("\n".join(g) + "\n")
 
 nsamp = len(order) * ROWS * SPEED * TICK

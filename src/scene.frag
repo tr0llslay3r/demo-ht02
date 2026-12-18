@@ -3,7 +3,7 @@
 // p in 320x180 with y = 0 at the TOP (like a real raster), and returns a colour
 // that main() quantizes to 12 bit (RGB444, Amiga OCS). No smoothing anywhere:
 // every shape is a hard threshold evaluated at the pixel centre.
-// Before this file: build/text.glsl (F, X, Ln) and build/sync.glsl (ORD, KM, SM).
+// Before this file: build/text.glsl (F, X, Ln) and build/sync.glsl (ORD, HM).
 uniform vec4 U;
 
 // --- shared helpers ---------------------------------------------------------
@@ -44,15 +44,15 @@ int txt(vec2 p, vec2 at, int s, int o, int n){
 
 // --- music sync: the player's grid (125 BPM, speed 6: a row is 0.12 s) ------
 
-// rows since the last kick (s = 0) or snare (s = 1) at row position r; 99 if none
-// in the last 32 rows. Reads the order list and row masks from build/sync.glsl
+// rows since the last kick (s = 0), snare (1) or signal motif note (2) at row
+// position r; 99 if none in the last 32 rows. Order list and row masks come
+// from build/sync.glsl (tools/song.py, HITS)
 float hit(int s, float r){
     int R = int(r);
     for (int k = 0; k < 32; k++){
         int g = R - k;
         if (g < 0) break;
-        int i = ORD[min(g / 64, NORD - 1)] * 2 + (g & 63) / 32;
-        uint m = s == 0 ? KM[i] : SM[i];
+        uint m = HM[(s * NPAT + ORD[min(g / 64, NORD - 1)]) * 2 + (g & 63) / 32];
         if (((m >> uint(g & 31)) & 1u) != 0u) return r - float(g);
     }
     return 99.;
@@ -62,7 +62,7 @@ float hit(int s, float r){
 
 // 3 parallax star layers scrolling left at 1, 2 and 4 px per 50 Hz frame
 vec3 fx_stars(vec2 p, float t){
-    float f = floor(t * 50.);
+    float f = floor(t * 50.) + 1e4;                    // + 1e4: t may be negative (section 1)
     vec3 c = vec3(0);
     for (int l = 0; l < 3; l++){
         uint x = uint(p.x + f * float(1 << l));
@@ -161,6 +161,7 @@ vec3 fx_logo(vec3 c, vec2 p, float y){
 // below the floor line M in a darker blue
 vec3 fx_scroll(vec3 c, vec2 p, float t){
     const float M = 151.;
+    if (t < 0.) return c;
     float sx = mod(floor(t * 50.) * 2., float(N2 * 16 + 320));
     bool mir = p.y >= M;
     vec2 s = mir ? vec2(p.x + floor(1.5 * sin(p.y * .9 + t * 5.)), 2. * M - 1. - p.y) : p;
@@ -177,8 +178,10 @@ vec3 fx_scroll(vec3 c, vec2 p, float t){
     return mir ? k * vec3(.25, .35, .6) : k;
 }
 
-// the cracktro screen (timeline section 2). t = time since the screen started,
-// r = the player's row position (for the kick and snare sync)
+// the cracktro screen (timeline section 2). t = time since the screen started
+// (negative when section 1 shows it), r = the player's row position (sync).
+// The logo is timed on r: it drops in from row 240 (pattern 3, row 48: the drum
+// fill), so sections 1 and 2 show the same logo at the cut
 vec3 fx_crack(vec2 p, float t, float r){
     vec3 c = fx_stars(p, t);
     const float M = 151.;
@@ -186,11 +189,80 @@ vec3 fx_crack(vec2 p, float t, float r){
     if (p.y == M) c = vec3(.4, .6, 1);                                     // floor line
     c = fx_bars(c, p.y, t, .35 * max(0., 1. - hit(1, r) / 3.));           // snare flash
     // logo: drops in with damped bounces, then hops on every kick
-    float k = hit(0, r);
-    float hop = k < 4. ? 4. * k / 4. * (1. - k / 4.) * 5. * min(1., t / 2.) : 0.;
-    float y = 34. - floor(80. * exp(-2.4 * t) * abs(cos(3.2 * t))) - floor(hop);
-    c = fx_logo(c, p, y);
+    float k = hit(0, r), l = r * .12 - 28.8;
+    float hop = k < 4. ? k * (1. - k / 4.) * 5. * min(1., l / 2.) : 0.;
+    if (l > 0.) c = fx_logo(c, p, 34. - floor(80. * exp(-2.4 * l) * abs(cos(3.2 * l))) - floor(hop));
     return fx_scroll(c, p, t);
+}
+
+// section 0, cold open: the moon from the end of HT-01 as a 2.5D pixel scene,
+// the crown on its landing engine, earth. The antenna light blinks on the signal
+// motif's notes (hit 2). The picture degrades: blocks 8/4/2/1 px over the first
+// four bars, colours 16 -> 8 -> 4 -> 2 levels per channel (8 colours, dithered)
+// on the last bars, and interference (jitter, noise rows) growing like the static
+// in the music (patterns 0-1 raise it about linearly)
+float vn(float x){                                     // 1D value noise, 0..1
+    float i = floor(x), f = fract(x);
+    return mix(float(hu(uint(i)) & 255u), float(hu(uint(i) + 1u) & 255u), f * f * (3. - 2. * f)) / 255.;
+}
+
+vec3 fx_moon(vec2 p, float t, float r){
+    float a = t / 15.36, f = floor(t * 50.), b = exp2(max(0., 3. - floor(t / 1.92)));
+    uint h = hu(uint(p.y) + uint(f) * 977u);
+    if (float(h & 1023u) < a * a * 400.) p.x += float(h >> 28);        // row jitter (rightwards: uint() needs x >= 0)
+    p = floor(p / b) * b;
+    vec3 c = fx_stars(p, 0.) * .8;
+    // earth: blocky continents and clouds, lit from the left
+    vec2 e = (p - vec2(228, 40)) / 14.;
+    float l = length(e);
+    if (l < 1.){
+        vec3 n = vec3(e, sqrt(1. - l * l));
+        uint k = hu(uint(floor(n.x / (n.z + .5) * 4. + t * .2 + 99.)) * 77u + uint(floor(n.y * 5. + 9.)));
+        c = (k % 3u == 0u ? vec3(.3, .5, .2) : k % 7u == 1u ? vec3(.9) : vec3(.1, .3, .8)) * max(dot(n, vec3(-.7, -.3, .6)), .05);
+    } else c += vec3(.1, .2, .5) * max(0., 1.15 - l) * 5.;
+    // ground: rolling horizon per column, craters in perspective, lit from the left
+    float y = p.y - 102. - 10. * vn(p.x / 40.) - 3. * vn(p.x / 9.);
+    if (y > 0.){
+        float z = 600. / (p.y - 90.);
+        vec2 g = vec2((p.x - 160.) * z / 160., z) / 5. + 99., q = fract(g) - .5;
+        float d = length(q) / (.15 + .25 * float(hu(uint(g.x) * 31u + uint(g.y)) & 7u) / 7.);
+        c = vec3(.42, .43, .47) * (.5 + .5 * min(1., (p.y - 100.) / 50.)) * (.9 + .1 * float(hu(uint(p.x) + uint(p.y) * 320u) & 1u));
+        if ((hu(uint(g.x) + uint(g.y) * 57u) & 1u) == 0u)
+            c *= d < 1. ? (q.x < 0. ? .55 : 1.25) : d < 1.3 && q.x < 0. ? 1.2 : 1.;
+        if (p.y > 136. && p.y < 141. && p.x > 166. && p.x < 210. - (p.y - 136.) * 3.) c *= .5;   // the crown's shadow
+    }
+    // the crown: legs, engine bell, two boxes with windows, antenna, light
+    vec2 q = p - vec2(160, 0);
+    float x = abs(q.x);
+    if (p.y > 126. && p.y < 141. && abs(x - 10. - (p.y - 126.) * .5) < 1.) c = vec3(.75, .75, .8);
+    if (p.y > 127. && p.y < 136. && x < 3. + (p.y - 127.) * .4) c = vec3(.35, .25, .2) + vec3(.6, .3, 0) * step(133., p.y);
+    if ((p.y > 106. && p.y < 128. && x < 11.) || (p.y > 96. && p.y < 107. && x < 6.)){
+        c = q.x < 0. ? vec3(.55, .57, .66) : vec3(.3, .32, .4);
+        if (mod(p.y, 4.) < 2. && mod(q.x + 12., 3.) < 2. && p.y > 99. && x < 10.) c = (hu(uint(p.x) * 7u + uint(p.y)) & 3u) != 0u ? vec3(1, .65, .3) : vec3(.1);
+    }
+    if (x < 1. && p.y > 62. && p.y < 97.) c = vec3(.6);
+    if (abs(p.y - 61.) + x < 2.) c = vec3(1, .1, 0) * (hit(2, r) < 2. ? 1. : .3);
+    // colour reduction, dithered, then noise rows
+    float L = t < 7.68 ? 15. : t < 9.6 ? 7. : t < 11.52 ? 3. : 1.;
+    c = floor(c * L + .5 + (L < 15. ? bayer(p) : 0.)) / L;
+    if (float(hu(uint(p.y) * 7u + uint(f) * 131u) & 1023u) < a * a * 90.) c = vec3(float(hu(uint(p.x) + uint(p.y + f * 180.) * 320u) & 1u));
+    return c;
+}
+
+// section 1, loading: flickering loader stripes in the border, the inner screen
+// tunes in to the cracktro (snow, a vertical roll that locks, a sync wobble
+// that settles); on the last bar the border opens up while the logo drops in
+vec3 fx_load(vec2 p, float t, float r){
+    uint f = uint(t * 50.);
+    float k = clamp((t - 13.44) / 1.92, 0., 1.), s = min(t / 11., 1.);
+    if (abs(p.x - 159.5) > 128. + 40. * k || abs(p.y - 89.5) > 70. + 30. * k){
+        uint h = hu(uint((p.y + float(f % 7u)) / float(2u + hu(f) % 5u)) + f * 977u);
+        return (h & 1u) == 0u ? vec3(.07) : t < 7.68 ? vec3(0, .8, .9) : vec3(1, .8, .1);
+    }
+    vec2 q = vec2(p.x + floor(6. * max(0., 1. - t / 12.) * sin(p.y * .15 + t * 20.)), mod(p.y + floor(540. * s * (2. - s)), 180.));
+    vec3 c = q.y < 6. && s < 1. ? vec3(0) : fx_crack(q, t - 15.36, r);       // the black vblank bar while rolling
+    float n = clamp(1. - t / 12., 0., 1.);
+    return mix(c, vec3(float(hu(uint(p.x) + uint(p.y) * 320u + f * 57600u) & 255u) / 255.), n);
 }
 
 // a 2-digit number v at integer pixel `at`, scale s (digits are text line 6)
@@ -219,6 +291,6 @@ void main(){
     vec2 p = vec2(floor(gl_FragCoord.x), 179. - floor(gl_FragCoord.y));
     float T = U.x, r = T * 50. / 6.;                    // r: the player's row position
     int S = int(T / 15.36);                             // timeline section, 2 patterns each
-    vec3 c = S == 2 ? fx_crack(p, T - 30.72, r) : fx_info(p, T, r);
+    vec3 c = S == 0 ? fx_moon(p, T, r) : S == 1 ? fx_load(p, T - 15.36, r) : S == 2 ? fx_crack(p, T - 30.72, r) : fx_info(p, T, r);
     gl_FragColor = vec4(q444(c, 0.), 1.);              // alpha = glow mask
 }

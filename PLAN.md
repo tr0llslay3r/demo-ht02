@@ -105,7 +105,7 @@ pattern, `S = P / 2` the section. Beats: `T * 125 / 60`. Rows: `T * 50 / 6`.
 
 | time        | patt. | section | scene                                                                                                      | music                                       |
 |-------------|-------|---------|------------------------------------------------------------------------------------------------------------|---------------------------------------------|
-| 0.0–15.4    | 0–1   | 0       | **Cold open**: the moon from HT-01's end (simple 2D/2.5D version), the crown, earth. Resolution steps down 1080 -> 540 -> 320, palette collapses. The antenna blinks. | signal theme: lone pulse lead, echo, static |
+| 0.0–15.4    | 0–1   | 0       | **Cold open**: the moon from HT-01's end (simple 2D/2.5D version), the crown, earth. Blocky resolution sharpens 8 -> 4 -> 2 -> 1 px, then the palette collapses to 8 colours and interference grows with the static. The antenna blinks on the motif notes. | signal theme: lone pulse lead, echo, static |
 | 15.4–30.7   | 2–3   | 1       | **Loading**: border loading stripes, the screen "tunes in" (noise, rolling picture), then the **chrome logo** drops in and bounces | static resolves into a drum fill, then the tune starts |
 | 30.7–46.1   | 4–5   | 2       | **Cracktro screen**: chrome logo, copper bars behind it, 3-layer parallax starfield, **sine scroller** at the bottom telling the story (signal, coordinates) | main tune A: arp chords, bass, kick + snare |
 | 46.1–61.4   | 6–7   | 3       | **The decoded signal**: a rotating **glenz vector** (translucent polyhedron) inside raster bars; the coordinates appear as big digits | tune B: lead melody                         |
@@ -200,6 +200,11 @@ HT-01's march they run per pixel over every item.
    Note for the cracktro screen: its scroller text (genfont line 2) needs about 97 s to pass,
    but section 2 lasts 15.36 s, so only its first ~80 characters are seen there. Shorten
    it, or let the scroller continue in a later section (e.g. the greetings).
+   *Part 1 done: section 0 (moon cold open: crown, earth, craters; antenna blinks on the
+   motif notes via a new sync mask; blocks 8→1 px, colours 16→2 levels per channel,
+   interference rising with the static) and section 1 (loader stripes in the border,
+   the cracktro screen tuning in, the logo drops at pattern 3 row 48; seamless cut into
+   section 2). About 0.5 KB packed each. Next: sections 3–10.*
 6. **Transitions** between scenes (in cracktro style: wipes, raster splits, flash,
    the "loading" stripes), and the cold open bridging from HT-01's moon.
 7. **Beat sync** pass over all scenes.
@@ -212,6 +217,6 @@ HT-01's march they run per pixel over every item.
 
 * The title ("SIGNAL" is a working title).
 * ~~Strict 4 channels, or 4 + extra drum channels?~~ Decided in step 2: 4 Paula channels (L R R L) + 2 centred drum channels.
-* Strict 320x180 everywhere, or allow the cold open to start at full HT-01 resolution
-  and degrade (recommended: degrade, it makes the story beat visible)?
+* ~~Strict 320x180 everywhere, or allow the cold open to start at full HT-01 resolution?~~
+  Decided in step 5: strict 320x180; the cold open starts in 8 px blocks and sharpens, then degrades in colour and signal.
 * ~~Length: 169 s as drafted, or trim to ~154 s (10 sections)?~~ Decided in step 4: 168.96 s, 11 sections.
