@@ -42,9 +42,18 @@ int txt(vec2 p, vec2 at, int s, int o, int n){
     return int((F[g * 2 + q.y / 4] >> uint(q.y % 4 * 8 + q.x % 8)) & 1u);
 }
 
+// 2D value noise, 0..1 (smooth, for heights; use hu directly for per-pixel grain)
+float hf(vec2 i){ return float(hu(uint(int(i.x)) * 7919u + uint(int(i.y))) & 255u) / 255.; }
+float vn(vec2 x){
+    vec2 i = floor(x), f = fract(x);
+    f *= f * (3. - 2. * f);
+    return mix(mix(hf(i), hf(i + vec2(1, 0)), f.x), mix(hf(i + vec2(0, 1)), hf(i + 1.), f.x), f.y);
+}
+
 // --- music sync: the player's grid (125 BPM, speed 6: a row is 0.12 s) ------
 
-// rows since the last kick (s = 0), snare (1) or signal motif note (2) at row
+// rows since the last kick (s = 0), snare (1), signal motif note (2) or triangle
+// note on ch3 (3: the slow motif in the breakdown) at row
 // position r; 99 if none in the last 32 rows. Order list and row masks come
 // from build/sync.glsl (tools/song.py, HITS)
 float hit(int s, float r){
@@ -263,10 +272,6 @@ vec3 fx_crack(vec2 p, float t, float r){
 // four bars, colours 16 -> 8 -> 4 -> 2 levels per channel (8 colours, dithered)
 // on the last bars, and interference (jitter, noise rows) growing like the static
 // in the music (patterns 0-1 raise it about linearly)
-float vn(float x){                                     // 1D value noise, 0..1
-    float i = floor(x), f = fract(x);
-    return mix(float(hu(uint(i)) & 255u), float(hu(uint(i) + 1u) & 255u), f * f * (3. - 2. * f)) / 255.;
-}
 
 vec3 fx_moon(vec2 p, float t, float r){
     float a = t / 15.36, f = floor(t * 50.), b = exp2(max(0., 3. - floor(t / 1.92)));
@@ -283,7 +288,7 @@ vec3 fx_moon(vec2 p, float t, float r){
         c = (k % 3u == 0u ? vec3(.3, .5, .2) : k % 7u == 1u ? vec3(.9) : vec3(.1, .3, .8)) * max(dot(n, vec3(-.7, -.3, .6)), .05);
     } else c += vec3(.1, .2, .5) * max(0., 1.15 - l) * 5.;
     // ground: rolling horizon per column, craters in perspective, lit from the left
-    float y = p.y - 102. - 10. * vn(p.x / 40.) - 3. * vn(p.x / 9.);
+    float y = p.y - 102. - 10. * vn(vec2(p.x / 40., 0)) - 3. * vn(vec2(p.x / 9., 0));
     if (y > 0.){
         float z = 600. / (p.y - 90.);
         vec2 g = vec2((p.x - 160.) * z / 160., z) / 5. + 99., q = fract(g) - .5;
@@ -401,6 +406,79 @@ vec3 fx_lift(vec2 p, float t, float r){
     return w.a > 0. ? w.rgb : c;
 }
 
+// section 5, hyperspace: a dot tunnel (24 rings of 16 dots, nearest ring first)
+// bending along a sine path, colours cycling through a 16-entry palette, dots
+// swelling on the kick. In the last bar (the drums stop, t > 13.44) the flight
+// speeds up, the dots stretch into streaks and a radial star-streak field takes over
+vec2 pth(float z){ return vec2(2.5 * sin(z * .21 + 1.) + 1.5 * sin(z * .13), 2. * cos(z * .17)); }
+
+vec3 fx_hyper(vec2 p, float t, float r){
+    float k = max(0., 1. - hit(0, r) / 3.), e = max(0., t - 13.44), Z = t * 6. + e * e * e * 3.;
+    vec2 q = p + .5 - vec2(160, 90);
+    vec3 c = vec3(0);
+    if (e > 0.){
+        // star streaks: one per angular sector, flying outwards, longer as the speed grows
+        float L = length(q), n = atan(q.y, q.x) * 40.74 + 256.;
+        uint h = hu(uint(n));
+        float u = fract(float(h & 1023u) / 1024. + t * .7), rs = 10. + u * u * 260.;
+        if (abs(fract(n) - .5) * L < 30. && L > rs && L < rs * (1. + e * .5)) c = vec3(.6, .75, 1) * (.4 + u);
+    }
+    for (int j = 0; j < 24; j++){
+        float J = floor(Z) + 1. + float(j), z = J - Z;
+        vec2 o = (pth(J) - pth(Z)) * 120. / z, v = q - o;
+        float R = 240. / z, s = max(.7, 9. / z) * (1. + k * .5), w = J * .3 + t, a = 6.2832 / 16.;
+        if (abs(length(v) - R) > s + R * e * .5) continue;
+        float n = floor((atan(v.y, v.x) - w) / a + .5);
+        vec2 d = o + R * vec2(cos(n * a + w), sin(n * a + w)) - q, b = (d + q - o) * e * .4 + 1e-4;
+        if (length(d + b * clamp(-dot(d, b) / dot(b, b), 0., 1.)) < s){
+            float l = mod(J + floor(t * 12.), 16.) / 16.;
+            c = (.55 + .45 * cos(6.2832 * (l + vec3(0, .33, .67)))) * (floor((1. - z / 26.) * 5.) / 5. + .2) * max(0., 1. - e * .6) + k * .4 * float(z < 6.);
+            break;
+        }
+    }
+    return c;
+}
+
+// the dusk sky of the alien world (sections 6, 7, 9): copper bands per row from
+// night violet down to orange at the horizon row hz, a big low sun cut by
+// widening gaps and a small pale one whose halo flares with f (0..1)
+vec3 dusk(vec2 p, float hz, float f){
+    vec3 c = ramp(vec3(1, .6, .3), vec3(.9, .3, .35), vec3(.35, .1, .4), vec3(.05, .02, .15), floor((hz - p.y) / hz * 14.) / 14.);
+    vec2 a = p + .5 - vec2(215, hz - 16.), b = p + .5 - vec2(88, hz - 58.);
+    if (length(a) < 28. && (a.y < 0. || mod(a.y, 7.) > a.y / 4.)) c = mix(vec3(1, .95, .5), vec3(1, .3, .25), (a.y + 28.) / 44.);
+    else c += vec3(1, .45, .2) * max(0., .35 - length(a) / 150.);
+    return length(b) < 6. ? vec3(1, .95, .9) : c + vec3(.5, .6, 1) * max(0., .45 - length(b) / (30. + 50. * f));
+}
+
+// height of the alien terrain, water at 18
+float th(vec2 w){ return max(34. * vn(w * .009) + 14. * vn(w * .037) + 5. * vn(w * .14), 18.); }
+
+// section 6, arrival: the classic voxel fly-over at dusk. Per pixel the ray of
+// its column steps outwards (90 steps, 4 % longer each) until the projected
+// terrain top reaches the pixel's row: colour by height and slope, water below
+// level 18 mirroring the sky, fog in 6 hard bands. The pale sun flares on the
+// slow motif notes (hit 3)
+vec3 fx_land(vec2 p, float t, float r){
+    const float hz = 72.;
+    float f = max(0., 1. - hit(3, r) / 8.), a = .3 * sin(t * .2);
+    vec3 c = dusk(p, hz, f);
+    if (p.y < hz) return c;
+    vec2 d = mat2(cos(a), sin(a), -sin(a), cos(a)) * vec2((p.x + .5 - 160.) / 160., 1), w;
+    float z = 12., h, fg = 1.;
+    for (int i = 0; i < 90; i++){
+        w = vec2(40. * sin(t * .1), t * 25.) + d * z;
+        h = th(w);
+        if (p.y + .5 >= hz + (70. - h) * 160. / z){ fg = floor(z / 90.) / 6.; break; }
+        z *= 1.04;
+    }
+    if (h <= 18.) c = dusk(vec2(p.x + floor(2. * sin(p.y * .8 + t * 3.)), 2. * hz - p.y), hz, f) * .55 + vec3(0, .02, .08);
+    else {
+        float s = h - th(w - d * 3.);
+        c = ramp(vec3(.1, .04, .16), vec3(.3, .1, .25), vec3(.65, .28, .25), vec3(1, .65, .35), (h - 18.) / 30.) * (.85 + clamp(s * .12, -.35, .3));
+    }
+    return mix(c, vec3(.85, .4, .35), min(fg, 1.));
+}
+
 // a 2-digit number v at integer pixel `at`, scale s (digits are text line 6)
 int num(vec2 p, vec2 at, int s, int v){
     return txt(p, at, s, O6 + v / 10 % 10, 1) | txt(p + vec2(8 * s, 0), at + vec2(16 * s, 0), s, O6 + v % 10, 1);
@@ -429,6 +507,6 @@ void main(){
     int S = int(T / 15.36);                             // timeline section, 2 patterns each
     float t = T - float(S) * 15.36;                     // time in the section
     vec3 c = S == 0 ? fx_moon(p, t, r) : S == 1 ? fx_load(p, t, r) : S == 2 ? fx_crack(p, t, r)
-           : S == 3 ? fx_glenz(p, t, r) : S == 4 ? fx_lift(p, t, r) : fx_info(p, T, r);
+           : S == 3 ? fx_glenz(p, t, r) : S == 4 ? fx_lift(p, t, r) : S == 5 ? fx_hyper(p, t, r) : S == 6 ? fx_land(p, t, r) : fx_info(p, T, r);
     gl_FragColor = vec4(q444(c, 0.), 1.);              // alpha = glow mask
 }

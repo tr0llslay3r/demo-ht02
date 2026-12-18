@@ -28,8 +28,8 @@ Sync data (build/sync.glsl, for the shader)
   #define NORD n           order list length
   const int  ORD[NORD]     the order list
   #define NPAT n           number of patterns
-  const uint HM[3*2*npat]  hit rows: bit r % 32 of HM[(s * NPAT + pattern) * 2 + r / 32] is set
-                           when a note of HITS[s] plays on row r (s 0 kick, 1 snare, 2 signal
+  const uint HM[4*2*npat]  hit rows: bit r % 32 of HM[(s * NPAT + pattern) * 2 + r / 32] is set
+                           when a note of HITS[s] plays on row r (s 0 kick, 1 snare, 2 signal, 3 triangle
                            motif; a note without an instrument number uses the channel's last
                            one in that pattern; E9x retriggers are not included)
 """
@@ -37,8 +37,9 @@ import re, sys
 
 NCH, ROWS = 6, 64
 # hit masks for the shader, in hit(s, r) order: (instrument as in insts in src/ht-02.s,
-# channel or None for any). 0 kick, 1 snare, 2 the signal motif (soft pulse on the lead channel)
-HITS = [(5, None), (6, None), (0x0A, 2)]
+# channel or None for any). 0 kick, 1 snare, 2 the signal motif (soft pulse on the lead channel),
+# 3 triangle on ch3 (the slow motif in the breakdown, the counter-line in the reprise)
+HITS = [(5, None), (6, None), (0x0A, 2), (3, 3)]
 SR, TICK, SPEED = 44100, 882, 6
 NOTES = {"C-": 0, "C#": 1, "D-": 2, "D#": 3, "E-": 4, "F-": 5, "F#": 6,
          "G-": 7, "G#": 8, "A-": 9, "A#": 10, "B-": 11}
