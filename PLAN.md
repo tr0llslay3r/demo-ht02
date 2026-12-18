@@ -229,7 +229,13 @@ HT-01's march they run per pixel over every item.
    9 → 10 night falls per beat and the greeting beams merge into the one beam to the
    third star. The fire idea for 8 → 9 was replaced, since the fire was dropped in
    step 5. The tower's angle now runs on through sections 7–10 without a jump.*
-7. **Beat sync** pass over all scenes.
+7. ✅ **Beat sync** pass over all scenes. *Done: a fifth hit kind for the crash (the
+   downbeat after every fill), `fl()` for hit envelopes, `arp()` for colours that step
+   with the arpeggio on every tick. Added: crash flashes (2, 3, 5, 8, 9), snare
+   reactions where the snare had none (3, 5, 7, 8), kick on the moon dots (4), the
+   triangle counter-line on the sun (9). The breakdown (6) stays calm. The fills before
+   each section change are carried by the transitions; the toms count as kicks. The
+   list per scene is in CLAUDE.md.*
 8. **README** (with a contact sheet `preview.png`), `CLAUDE.md` for the new project,
    `-v` render, video.
 

@@ -52,8 +52,8 @@ float vn(vec2 x){
 
 // --- music sync: the player's grid (125 BPM, speed 6: a row is 0.12 s) ------
 
-// rows since the last kick (s = 0), snare (1), signal motif note (2) or triangle
-// note on ch3 (3: the slow motif in the breakdown) at row
+// rows since the last kick or tom (s = 0), snare (1), signal motif note (2),
+// triangle note on ch3 (3: the slow motif in the breakdown) or crash (4) at row
 // position r; 99 if none in the last 32 rows. Order list and row masks come
 // from build/sync.glsl (tools/song.py, HITS)
 float hit(int s, float r){
@@ -66,6 +66,12 @@ float hit(int s, float r){
     }
     return 99.;
 }
+
+// 1 on the row of a hit of kind s, falling to 0 over n rows
+float fl(int s, float r, float n){ return max(0., 1. - hit(s, r) / n); }
+
+// the arpeggio's colour: it steps through its 3 notes on every 50 Hz tick
+vec3 arp(float t){ float i = mod(floor(t * 50.), 3.); return i < 1. ? vec3(.4, .6, 1) : i < 2. ? vec3(.7, .85, 1) : vec3(1); }
 
 // --- effects ------------------------------------------------------------------
 
@@ -258,8 +264,8 @@ vec3 fx_crack(vec2 p, float t, float r){
     vec3 c = fx_stars(p, t);
     const float M = 151.;
     if (p.y >= M) c = c * .5 + vec3(0, 0, .07 + .2 * (p.y - M) / 29.);     // water below the floor
-    if (p.y == M) c = vec3(.4, .6, 1);                                     // floor line
-    c = fx_bars(c, p.y, t, .35 * max(0., 1. - hit(1, r) / 3.), vec2(54, 40), 0.);   // snare flash
+    if (p.y == M) c = arp(t);                                              // floor line, flickering with the arpeggio
+    c = fx_bars(c, p.y, t, .35 * max(fl(1, r, 3.), fl(4, r, 6.)), vec2(54, 40), 0.);   // snare and crash flash
     // logo: drops in with damped bounces, then hops on every kick
     float k = hit(0, r), l = r * .12 - 28.8;
     float hop = k < 4. ? k * (1. - k / 4.) * 5. * min(1., l / 2.) : 0.;
@@ -343,8 +349,9 @@ const int CO[3] = int[3](O4, O5, O6), CN[3] = int[3](N4, N5, N6), LO[3] = int[3]
 
 vec3 fx_glenz(vec2 p, float t, float r){
     vec3 c = vec3(.05, 0, .15) + vec3(.1, 0, .15) * p.y / 179.;
-    c = fx_bars(c, p.y, t, 0., vec2(80, 64), -1.);
-    float k = max(0., 1. - hit(0, r) / 3.), e = max(0., t - 14.88) / .48, lk = t > 13.6 ? 1. - fract(t / .48) : 0.;
+    float w = .35 * fl(1, r, 3.);                       // the bars flash on the snare
+    c = fx_bars(c, p.y, t, w, vec2(80, 64), -1.);
+    float k = max(fl(0, r, 3.), fl(4, r, 6.)), e = max(0., t - 14.88) / .48, lk = t > 13.6 ? 1. - fract(t / .48) : 0.;
     mat3 M = rot(t * 1.1, t * .7);
     int fi, fo;
     vec3 o = M * vec3((p + .5 - vec2(160, 78)) / (38. + 5. * k) / (1. + e * e * 6.), -9), d = M * vec3(0, 0, 1);
@@ -356,7 +363,7 @@ vec3 fx_glenz(vec2 p, float t, float r){
         vec3 f = ramp(vec3(.25, 0, .25), vec3(.8, .1, .45), vec3(1, .55, .6), vec3(1, 1, .9), ef);
         c = mix(mix(mix(c, b, .7), f, (fi & 1) == 0 ? .8 : .35) + k * .15, vec3(1), floor(e * 4.) / 4.);
     }
-    c = fx_bars(c, p.y, t, 0., vec2(80, 64), 1.);
+    c = fx_bars(c, p.y, t, w, vec2(80, 64), 1.);
     // the coordinates: line n for 5.12 s each, label at 2x above
     int n = min(int(t / 5.12), 2), dc = int((t - float(n) * 5.12) / .48);
     vec2 at = vec2(160 - CN[n] * 16, 140);
@@ -395,7 +402,7 @@ vec3 fx_lift(vec2 p, float t, float r){
         float F = 320. / (1. + cam * .03), z = F / (yy + .5), x = (p.x + .5 - 160.) * z / 80.;
         vec2 e = vec2(abs(x - floor(x + .5)) * 80. / z, abs(z - floor(z + .5)) * F / (z * z));
         uint h = hu(uint(int(floor(x + .5) + 999.)) * 31u + uint(floor(z + .5)));
-        c = length(e) < max(.6, 3.6 - z / 3.) && z < 40. ? vec3(.55, .58, .7) * (1.1 - z / 45.) * ((h & 3u) == 0u ? .45 : 1.) : vec3(0);
+        c = length(e) < max(.6, 3.6 - z / 3.) && z < 40. ? vec3(.55, .58, .7) * (1.1 - z / 45. + fl(0, r, 3.) * .4) * ((h & 3u) == 0u ? .45 : 1.) : vec3(0);   // brighter on the kick
     }
     // exhaust bobs
     float k = r < 544. ? max(0., 1. - hit(1, r) / 5.) : 1. + .5 * max(0., 1. - hit(1, r) / 2.), ab = 2.;
@@ -446,12 +453,12 @@ vec3 fx_hyper(vec2 p, float t, float r){
         float n = floor((atan(v.y, v.x) - w) / a + .5);
         vec2 d = o + R * vec2(cos(n * a + w), sin(n * a + w)) - q, b = (d + q - o) * e * .4 + 1e-4;
         if (length(d + b * clamp(-dot(d, b) / dot(b, b), 0., 1.)) < s){
-            float l = mod(J + floor(t * 12.), 16.) / 16.;
+            float l = mod(J + floor(t * 12.) + (hit(1, r) < 1. ? 8. : 0.), 16.) / 16.;   // half a turn on the snare
             c = (.55 + .45 * cos(6.2832 * (l + vec3(0, .33, .67)))) * (floor((1. - z / 26.) * 5.) / 5. + .2) * max(0., 1. - e * .6) + k * .4 * float(z < 6.);
             break;
         }
     }
-    return mix(c, vec3(1), floor(max(0., 1. - t / .3) * 4.) / 4.);
+    return mix(c, vec3(1), max(floor(max(0., 1. - t / .3) * 4.) / 4., floor(fl(4, r, 4.) * 4.) / 4. * .3));   // the opening flash, a weaker one on the crash
 }
 
 // the twister tower (sections 6-10). Its angle a counts the other way round
@@ -549,7 +556,7 @@ vec4 kefrens(vec2 p, float y0, float y1, float A, float bw, float fq, float t, f
 vec3 fx_tower(vec2 p, float t, float r){
     const float hz = 150.;
     float s = exp2(-3.7 * (1. - t / 15.36)), k = max(0., 1. - hit(0, r) / 3.), y0 = hz - 80. * s;
-    vec3 c = dusk(p, hz, 0.);
+    vec3 c = dusk(p, hz, fl(1, r, 4.));                // the pale sun flares on the snare
     if (p.y >= hz){
         float d = 30. / (p.y - hz + .5) + t * 4. * s;                // ground rows rushing past
         c = vec3(.15, .05, .17) + vec3(.25, .1, .2) * (p.y - hz) / 30. + (fract(d) < .2 ? vec3(.1, .05, .1) : vec3(0));
@@ -579,11 +586,11 @@ vec3 tower(vec3 c, vec2 p, float a, float k){
 
 // section 9's background (and section 8's last bar): dusk over the water below
 // row 151, mirrored; f = the pale sun's flare
-vec3 lake(vec2 p, float f){
+vec3 lake(vec2 p, float f, float t){
     const float M = 151.;
     vec3 c = dusk(vec2(p.x, min(p.y, 2. * M - 1. - p.y)), M, f);
     if (p.y >= M) c = c * .45 + vec3(0, 0, .07 + .2 * (p.y - M) / 29.);
-    return p.y == M ? vec3(.4, .6, 1) : c;
+    return p.y == M ? arp(t) : c;
 }
 
 // section 10's background (and section 9's last bar): night falling, t = 0..15.36
@@ -613,17 +620,17 @@ vec3 fx_drop(vec2 p, float t, float r){
     const float hz = 150.;
     float k = max(0., 1. - hit(0, r) / 4.), e = clamp((t - 13.44) / 1.92, 0., 1.), z = e * e * (3. - 2. * e), y0 = 70. + 36. * z;
     float v = sin(p.x * .031 + t * 1.3) + sin(p.y * .043 - t * 1.7) + sin((p.x + p.y) * .021 + t) + sin(length(p - vec2(160, 60)) * .06 - t * 2.);
-    float l = floor(mod(v * 2.5 + t * 8. + floor(r / 32.) * 5., 16.)) / 16.;
+    float l = floor(mod(v * 2.5 + t * 8. + floor(r / 32.) * 5. + (hit(1, r) < 1. ? 8. : 0.), 16.)) / 16.;   // half round on the snare
     vec3 c = (.5 + .5 * cos(6.2832 * (l + vec3(0, .33, .67)))) * (.3 + .35 * k) + k * k * .3;
     if (p.y > hz) c = vec3(.08, .02, .1);
     float h = float(hu(uint(p.y) * 5u + 3u) & 15u) / 16., m = floor((t - 13.44) / .12) / 16.;
-    if (t > 13.44 && m >= h) c = lake(p, k) + (m == h ? .45 : 0.);      // the melt, a flash as the row turns
+    if (t > 13.44 && m >= h) c = lake(p, k, t) + (m == h ? .45 : 0.);      // the melt, a flash as the row turns
     float a = 18.432 + t * 2.2 + k * .5;                // continues section 7's angle (15.36 * 1.2)
     vec4 tw = twister(p, y0, 153. - 2. * z, 11. - 5. * z, a);
     if (tw.a > 0.) c = tw.rgb + k * .15;
     vec4 w = crown(p + .5 - vec2(160, y0), 6. - 3.4 * z, .785 - a, k);   // turns with the tower
     if (w.a > 0.) c = w.rgb;
-    return mix(c, vec3(1), floor(max(0., 1. - t / .5) * 4.) / 4.);
+    return mix(c, vec3(1), floor(fl(4, r, 4.) * 4.) / 4. * (t < 1. ? 1. : .4));   // flash on the crashes: the docking, every half pattern
 }
 
 // section 9, greetings: dusk over water, the tower sending 6 sweeping beams that
@@ -634,8 +641,8 @@ vec3 fx_drop(vec2 p, float t, float r){
 // the beams merge into the one beam towards the third star
 vec3 fx_greet(vec2 p, float t, float r){
     float k = max(0., 1. - hit(0, r) / 3.), e = clamp((t - 13.44) / 1.92, 0., 1.);
-    vec3 c = mix(lake(p, k), night(p, 0.), t > 13.44 ? floor(e * 4. + 1.) / 4. : 0.);
-    c = fx_bars(tower(c, p, 52.224 + t * 1.5 + k * .5, k), p.y, t, .35 * max(0., 1. - hit(1, r) / 3.), vec2(40. - 90. * e * e, 26), 0.);   // the angle continues section 8's
+    vec3 c = mix(lake(p, fl(3, r, 6.), t), night(p, 0.), t > 13.44 ? floor(e * 4. + 1.) / 4. : 0.);   // the sun flares with the counter-line
+    c = fx_bars(tower(c, p, 52.224 + t * 1.5 + k * .5, k), p.y, t, .35 * max(fl(1, r, 3.), fl(4, r, 6.)), vec2(40. - 90. * e * e, 26), 0.);   // the angle continues section 8's
     c = beams(c, p, t, k, e * e * (3. - 2. * e));
     int g = min(int(t / 1.92), 6) * 2;
     for (int j = 0; j < 2; j++){
